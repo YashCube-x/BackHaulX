@@ -190,6 +190,12 @@ export default function DriverHome() {
           <p className="num mt-1 text-sm">
             Advance <strong>₹{formatInr(d.advanceAmount ?? 0)}</strong> is on its way to your account.
           </p>
+          <Link
+            href="/driver/trip"
+            className="mt-3 flex h-12 items-center justify-center gap-2 rounded-lg bg-[#F5C400] text-sm font-bold text-[#111111]"
+          >
+            Start trip: pickup OTP and tracking <ArrowRight className="h-4 w-4" />
+          </Link>
           {d.mapsUrl && (
             <a
               href={d.mapsUrl}

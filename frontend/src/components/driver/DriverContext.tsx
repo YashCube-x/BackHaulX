@@ -4,12 +4,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import {
   ApiError,
+  ConsignmentStatus,
   ConsignmentSummary,
   TripEconomics,
   api,
@@ -18,6 +20,8 @@ import {
 import { CITY_HUBS } from "@/lib/corridors";
 import { BOOKED_PLACEMENTS } from "@/lib/driverMock";
 import { DEFAULT_TRUCK } from "@/lib/loadPlanner";
+import { GpsFix, GpsMode, useGpsTelemetry } from "./useGpsTelemetry";
+import type { LatLon } from "@/lib/geo";
 
 export type TripPhase = "IDLE" | "MATCHING" | "OFFERED" | "ACCEPTED" | "DECLINED";
 
@@ -41,6 +45,21 @@ interface DriverState {
   advanceAmount: number | null;
   online: boolean;
   error: string | null;
+  /** consignments the driver confirmed (subset of `matched`) */
+  acceptedIds: number[];
+  progress: Record<number, ConsignmentStatus>;
+  settlement: Record<number, string>;
+  streaming: boolean;
+  gpsMode: GpsMode;
+  fix: GpsFix | null;
+  lastSentAt: number | null;
+  sentCount: number;
+  gpsError: string | null;
+  setStreaming: (v: boolean) => void;
+  setGpsMode: (m: GpsMode) => void;
+  pinTo: (p: LatLon | null) => void;
+  verifyPickup: (consignmentId: number, otp: string) => Promise<void>;
+  verifyDelivery: (consignmentId: number, otp: string, podPhotoUrl: string) => Promise<void>;
   setOnline: (v: boolean) => void;
   toggleSelected: (id: number) => void;
   broadcast: (form: BroadcastForm) => Promise<void>;
@@ -72,6 +91,18 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   const [advanceAmount, setAdvanceAmount] = useState<number | null>(null);
   const [online, setOnline] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [acceptedIds, setAcceptedIds] = useState<number[]>([]);
+  const [progress, setProgress] = useState<Record<number, ConsignmentStatus>>({});
+  const [settlement, setSettlement] = useState<Record<number, string>>({});
+  const [streaming, setStreaming] = useState(false);
+  const [gpsMode, setGpsMode] = useState<GpsMode>("SIMULATED");
+
+  // Real drivers default to their phone GPS; demo mode keeps the simulated drive.
+  useEffect(() => {
+    if (!isMockMode()) queueMicrotask(() => setGpsMode("LIVE"));
+  }, []);
+
+  const gps = useGpsTelemetry(tripId, streaming && phase === "ACCEPTED", gpsMode);
 
   const broadcast = useCallback(async (form: BroadcastForm) => {
     setError(null);
@@ -117,6 +148,8 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       const res = await api.acceptTrip(tripId);
       setMapsUrl(res.google_maps_url);
       setAdvanceAmount(res.advance_amount);
+      setAcceptedIds(selectedIds);
+      setProgress(Object.fromEntries(selectedIds.map((id) => [id, "ASSIGNED" as ConsignmentStatus])));
       setPhase("ACCEPTED");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -126,7 +159,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
         setError(e instanceof ApiError ? e.message : "Could not accept the trip.");
       }
     }
-  }, [tripId, matched.length, selectedIds.length]);
+  }, [tripId, matched.length, selectedIds]);
 
   const decline = useCallback(async () => {
     if (tripId == null) return;
@@ -141,6 +174,37 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       setError(e instanceof ApiError ? e.message : "Could not decline the trip.");
     }
   }, [tripId]);
+
+  const requireFix = useCallback((): GpsFix => {
+    if (!gps.fix) {
+      throw new Error("Turn on location sharing first. We need your position to verify at the gate.");
+    }
+    return gps.fix;
+  }, [gps.fix]);
+
+  const verifyPickup = useCallback(
+    async (consignmentId: number, otp: string) => {
+      const f = requireFix();
+      const res = await api.verifyPickup(consignmentId, { otp, lat: f.lat, lon: f.lon });
+      setProgress((p) => ({ ...p, [consignmentId]: res.status }));
+    },
+    [requireFix]
+  );
+
+  const verifyDelivery = useCallback(
+    async (consignmentId: number, otp: string, podPhotoUrl: string) => {
+      const f = requireFix();
+      const res = await api.verifyDelivery(consignmentId, {
+        otp,
+        pod_photo_url: podPhotoUrl,
+        lat: f.lat,
+        lon: f.lon,
+      });
+      setProgress((p) => ({ ...p, [consignmentId]: res.status }));
+      setSettlement((p) => ({ ...p, [consignmentId]: res.settlement_status }));
+    },
+    [requireFix]
+  );
 
   const refresh = useCallback(async () => {
     if (lastForm && (phase === "OFFERED" || phase === "DECLINED")) {
@@ -168,6 +232,20 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       advanceAmount,
       online,
       error,
+      acceptedIds,
+      progress,
+      settlement,
+      streaming,
+      gpsMode,
+      fix: gps.fix,
+      lastSentAt: gps.lastSentAt,
+      sentCount: gps.sentCount,
+      gpsError: gps.error,
+      setStreaming,
+      setGpsMode,
+      pinTo: gps.pinTo,
+      verifyPickup,
+      verifyDelivery,
       setOnline,
       toggleSelected,
       broadcast,
@@ -178,6 +256,8 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     [
       phase, tripId, matched, economics, selectedIds, lastForm, mapsUrl,
       advanceAmount, online, error, toggleSelected, broadcast, confirm, decline, refresh,
+      acceptedIds, progress, settlement, streaming, gpsMode, gps.fix, gps.lastSentAt,
+      gps.sentCount, gps.error, gps.pinTo, verifyPickup, verifyDelivery,
     ]
   );
 

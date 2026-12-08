@@ -39,6 +39,9 @@ export default function ProfilePage() {
           <Row label="Model" value={truck.model} />
           <Row label="KYC" value="VERIFIED" />
         </dl>
+        <Link href="/driver/kyc" className="mt-3 flex min-h-11 items-center text-sm font-bold underline underline-offset-4">
+          Update licence / RC documents
+        </Link>
       </section>
 
       <section className="divide-y divide-[#111111]/8 rounded-xl border border-[#111111]/12 bg-white">

@@ -53,6 +53,15 @@ export default function TripsPage() {
         </p>
       )}
 
+      {d.phase === "ACCEPTED" && (
+        <Link
+          href="/driver/trip"
+          className="flex h-12 items-center justify-center rounded-lg bg-[#F5C400] text-sm font-bold text-[#111111]"
+        >
+          Go to active trip: OTP and tracking
+        </Link>
+      )}
+
       {d.phase === "ACCEPTED" && d.mapsUrl && (
         <a
           href={d.mapsUrl}

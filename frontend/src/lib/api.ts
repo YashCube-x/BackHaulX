@@ -702,10 +702,11 @@ export const api = {
     tripId: number,
     body: TripLocationRequest
   ): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>(`/api/v1/trips/${tripId}/location`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
+    return request<{ ok: boolean }>(
+      `/api/v1/trips/${tripId}/location`,
+      { method: "POST", body: JSON.stringify(body) },
+      () => ({ ok: true })
+    );
   },
 
   async verifyPickup(
@@ -714,7 +715,16 @@ export const api = {
   ): Promise<{ status: ConsignmentStatus }> {
     return request<{ status: ConsignmentStatus }>(
       `/api/v1/consignments/${consignmentId}/pickup-verify`,
-      { method: "POST", body: JSON.stringify(body) }
+      { method: "POST", body: JSON.stringify(body) },
+      () => {
+        if (body.otp !== "1234") {
+          throw new ApiError(403, {
+            error_code: "OTP_INVALID",
+            message: "Wrong pickup OTP. Ask the sender for the 4-digit code.",
+          });
+        }
+        return { status: "PICKED_UP" as const };
+      }
     );
   },
 
@@ -724,7 +734,16 @@ export const api = {
   ): Promise<{ status: ConsignmentStatus; settlement_status: string }> {
     return request<{ status: ConsignmentStatus; settlement_status: string }>(
       `/api/v1/consignments/${consignmentId}/deliver-verify`,
-      { method: "POST", body: JSON.stringify(body) }
+      { method: "POST", body: JSON.stringify(body) },
+      () => {
+        if (body.otp !== "5678") {
+          throw new ApiError(403, {
+            error_code: "OTP_INVALID",
+            message: "Wrong delivery OTP. Ask the receiver for the 4-digit code.",
+          });
+        }
+        return { status: "DELIVERED" as const, settlement_status: "PENDING" };
+      }
     );
   },
 };

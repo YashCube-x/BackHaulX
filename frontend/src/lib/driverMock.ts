@@ -36,3 +36,38 @@ export const WEEK_EARNINGS = [
   { day: "Mon", amount: 4860 },
   { day: "Tue", amount: 5040 },
 ];
+
+export interface StopCoords {
+  pickup: { name: string; lat: number; lon: number };
+  drop: { name: string; lat: number; lon: number };
+}
+
+/**
+ * Pickup/drop coordinates for the demo bundle. ConsignmentSummary in
+ * API_CONTRACTS.md has no locations, so live mode cannot show distances.
+ */
+export const DEMO_STOPS: Record<number, StopCoords> = {
+  901: {
+    pickup: { name: "Agra (Sikandra Industrial Area)", lat: 27.2046, lon: 77.9681 },
+    drop: { name: "Etawah (NH-19 Bypass)", lat: 26.7855, lon: 79.0215 },
+  },
+  902: {
+    pickup: { name: "Firozabad (Glassware Cluster)", lat: 27.1591, lon: 78.3957 },
+    drop: { name: "Kanpur (Panki Industrial Area)", lat: 26.4499, lon: 80.2319 },
+  },
+  903: {
+    pickup: { name: "Agra (Sikandra Industrial Area)", lat: 27.2046, lon: 77.9681 },
+    drop: { name: "Kanpur (Panki Industrial Area)", lat: 26.4499, lon: 80.2319 },
+  },
+};
+
+/** Agra -> Firozabad -> Etawah -> Kanpur, used to simulate a drive and the tracking page. */
+export const NH19_PATH = [
+  { lat: 27.2046, lon: 77.9681 },
+  { lat: 27.1591, lon: 78.3957 },
+  { lat: 26.7855, lon: 79.0215 },
+  { lat: 26.4499, lon: 80.2319 },
+];
+
+export const DEMO_PICKUP_OTP = "1234";
+export const DEMO_DELIVERY_OTP = "5678";
