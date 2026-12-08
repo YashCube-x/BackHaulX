@@ -61,6 +61,7 @@ export function QuoteCalculator() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial quote on mount
     void runQuote(originLat, originLon, destLat, destLon, weightKg);
     // Run initial quote on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps

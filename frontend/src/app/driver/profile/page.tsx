@@ -18,6 +18,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     const u = getStoredUser();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
     if (u?.name) setName(u.name);
     setDemo(isMockMode());
     const onPrompt = (e: Event) => {
