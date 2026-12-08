@@ -1,0 +1,28 @@
+# MONIKA.md — Micro-Hub PWA, Invoice UI, QA/E2E & Infra Changelog
+
+**Developer:** Monika  
+**Owned Modules:** Module 12 UI (Micro-Hub PWA `/hub`), Module 11 UI (GST/Trip Invoice PDF UI), cross-module E2E testing (`e2e/`), local/staging infra and CI (`infra/`, `.github/workflows/`).
+
+> Ownership was moved from Suyash (Module 11 UI, Module 12 UI) to Monika. Suyash keeps Modules 5, 6, 8, 9.
+
+---
+
+## Current Status
+- **Active Phase:** Onboarded. Not started.
+- **Suggested first tasks (in order):**
+  1. `infra/docker-compose.yml` (PostgreSQL 16 + PostGIS, Redis) so all three laptops run the same stack. Coordinate service names/ports with Suryansh.
+  2. `.github/workflows/ci.yml`: run `npm run build` for `frontend/` and `mobile/` type-check on every PR.
+  3. `e2e/` Playwright skeleton for the flow: quote ➔ book consignment ➔ appears in `/shipper`.
+  4. Module 12 UI `/hub` and Module 11 invoice UI (Phase 3).
+
+---
+
+## Change Log (Newest First)
+
+### [2026-12-08] — Team onboarding
+- **What Changed:** Added `MONIKA.md`; `AGENTS.md`, `GITHUB_WORKFLOW.md`, `MODULES.md`, `PRD.md`, `README.md` updated for a 3-developer team; PR template added.
+- **Contract Impact:** None.
+- **Action needed:**
+  - Suyash: `/hub` and invoice UI are now Monika's; do not build them.
+  - Suryansh: share docker-compose service names/ports and the seed command with Monika.
+  - Monika: read `AGENTS.md`, `PRD.md`, `API_CONTRACTS.md`, `SUYASH.md`, `SURYANSH.md` before starting.
