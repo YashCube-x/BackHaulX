@@ -1,10 +1,12 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { Edges, Html, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Edges, Html, OrbitControls } from "@react-three/drei";
 import { useMemo, useState } from "react";
 import type { CompartmentId, CompartmentView } from "@/lib/loadPlanner";
 import { formatInr } from "@/lib/loadPlanner";
+import { TruckModel } from "./TruckModel";
+import { BAY_LEN, BAY_W, DECK_H, FLOOR_Y, GREEN, INK, RED, YELLOW } from "./truckConstants";
 
 /**
  * Cutaway 3D truck with 6 cargo compartments (3 lower, 3 upper).
@@ -14,16 +16,6 @@ import { formatInr } from "@/lib/loadPlanner";
  * ink = being added now, red = full.
  */
 
-const INK = "#111111";
-const YELLOW = "#F5C400";
-const GREEN = "#16A34A";
-const RED = "#DC2626";
-const SHELL = "#D8D6CC";
-
-const BAY_LEN = 2;
-const BAY_W = 2.1;
-const DECK_H = 1.1;
-const FLOOR_Y = 0.55;
 
 function bayCenter(c: CompartmentView): [number, number, number] {
   const x = (c.slot - 1) * BAY_LEN;
@@ -102,7 +94,7 @@ function Bay({
       <Html
         center
         position={[0, h * 0.18, d / 2 + 0.02]}
-        distanceFactor={11}
+        distanceFactor={7.5}
         style={{ pointerEvents: "none" }}
         zIndexRange={[10, 0]}
       >
@@ -120,62 +112,6 @@ function Bay({
           </span>
         </div>
       </Html>
-    </group>
-  );
-}
-
-function TruckBody() {
-  const wheelX = [-4.1, -1.2, 1.6, 2.7];
-  return (
-    <group>
-      {/* Chassis */}
-      <mesh position={[0, FLOOR_Y - 0.12, 0]}>
-        <boxGeometry args={[6.6, 0.24, BAY_W - 0.1]} />
-        <meshStandardMaterial color={INK} />
-      </mesh>
-
-      {/* Cargo shell (open frame so the bays stay visible) */}
-      <mesh position={[0, FLOOR_Y + DECK_H, 0]}>
-        <boxGeometry args={[BAY_LEN * 3, DECK_H * 2, BAY_W]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-        <Edges color={SHELL} lineWidth={2} />
-      </mesh>
-      {/* Deck divider */}
-      <mesh position={[0, FLOOR_Y + DECK_H, 0]}>
-        <boxGeometry args={[BAY_LEN * 3, 0.04, BAY_W]} />
-        <meshStandardMaterial color={SHELL} />
-      </mesh>
-
-      {/* Cab */}
-      <mesh position={[-3.85, FLOOR_Y + 0.85, 0]}>
-        <boxGeometry args={[1.5, 1.7, BAY_W - 0.1]} />
-        <meshStandardMaterial color={YELLOW} />
-        <Edges color={INK} lineWidth={1.5} />
-      </mesh>
-      <mesh position={[-4.58, FLOOR_Y + 1.1, 0]}>
-        <boxGeometry args={[0.06, 0.7, BAY_W - 0.5]} />
-        <meshStandardMaterial color={INK} />
-      </mesh>
-
-      {/* Wheels */}
-      {wheelX.map((x) =>
-        [-1, 1].map((side) => (
-          <mesh
-            key={`${x}-${side}`}
-            position={[x, 0.32, side * (BAY_W / 2 - 0.05)]}
-            rotation={[Math.PI / 2, 0, 0]}
-          >
-            <cylinderGeometry args={[0.32, 0.32, 0.22, 20]} />
-            <meshStandardMaterial color={INK} />
-          </mesh>
-        ))
-      )}
-
-      {/* Road line */}
-      <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[11, 3.4]} />
-        <meshBasicMaterial color="#EEEDE6" />
-      </mesh>
     </group>
   );
 }
@@ -219,11 +155,16 @@ export function TruckLoad3D({ views, selectedId, onSelect, className }: TruckLoa
         }}
         aria-label="3D truck cargo view with six compartments"
       >
-        <ambientLight intensity={1.1} />
-        <directionalLight position={[6, 9, 5]} intensity={1.4} />
-        <directionalLight position={[-6, 4, -5]} intensity={0.5} />
+        <hemisphereLight args={["#FFFFFF", "#CFCBB8", 1.0]} />
+        <directionalLight position={[6, 9, 6]} intensity={1.5} />
+        <directionalLight position={[-7, 4, -5]} intensity={0.45} />
         <group position={[0.5, -1.1, 0]}>
-          <TruckBody />
+          <ContactShadows position={[0.2, 0.005, 0]} opacity={0.42} scale={16} blur={2.4} far={3.2} frames={1} color="#2B2A22" />
+          <mesh position={[0, -0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[14, 4.2]} />
+            <meshBasicMaterial color="#EFEEE7" />
+          </mesh>
+          <TruckModel />
           {views.map((v) => (
             <Bay key={v.id} view={v} selected={v.id === selectedId} onSelect={onSelect} />
           ))}

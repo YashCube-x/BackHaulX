@@ -36,7 +36,7 @@ export function TruckLoadPlanner({
   selectedIds = [],
   onToggle,
   readOnly = false,
-  heightClass = "h-[280px] sm:h-[360px]",
+  heightClass = "h-[250px] sm:h-[340px]",
 }: Props) {
   const [selectedBay, setSelectedBay] = useState<CompartmentId | null>(null);
 
