@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Poppins } from "next/font/google";
 import "./globals.css";
 import { PwaRegister } from "@/components/PwaRegister";
+import { MotionRoot } from "@/components/motion/MotionRoot";
 
 // Headings: Poppins, a bold geometric sans in the same spirit as ride-hailing brands.
 const display = Poppins({
@@ -39,7 +40,7 @@ export default function RootLayout({
       className={`${display.variable} ${sans.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#FAFAF7] text-[#111111]">
-        {children}
+        <MotionRoot>{children}</MotionRoot>
         <PwaRegister />
       </body>
     </html>
