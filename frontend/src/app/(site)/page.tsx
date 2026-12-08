@@ -40,16 +40,16 @@ export default function HomePage() {
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link
-                  href="/shipper"
+                  href="/login"
                   className="inline-flex h-12 items-center gap-2 rounded-lg bg-[#111111] px-6 text-sm font-bold text-[#F5C400] transition active:scale-95 hover:bg-black"
                 >
-                  Ship now <ArrowRight className="h-4 w-4" />
+                  Sign in <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
-                  href="/driver"
+                  href="/register"
                   className="inline-flex h-12 items-center rounded-lg border border-[#111111] px-6 text-sm font-bold transition active:scale-95 hover:bg-[#F5C400]"
                 >
-                  I drive a truck
+                  Create account
                 </Link>
               </div>
             </Reveal>
@@ -136,36 +136,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Drivers */}
-      <section aria-labelledby="drv-h" className="border-b border-[#111111]/10 bg-[#111111] text-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:px-8">
-          <Reveal>
-            <p className="num text-xs font-semibold uppercase tracking-widest text-[#F5C400]">For drivers</p>
-            <h2 id="drv-h" className="font-display mt-3 text-3xl font-extrabold sm:text-4xl">Your empty return pays.</h2>
-            <p className="mt-4 max-w-sm text-neutral-300">60% advance at pickup. Works on your phone, no app store.</p>
-            <Link href="/driver" className="mt-6 inline-flex h-12 items-center gap-2 rounded-lg bg-[#F5C400] px-6 text-sm font-bold text-[#111111] transition active:scale-95">
-              Open driver app <ArrowRight className="h-4 w-4" />
-            </Link>
-          </Reveal>
-          <Reveal delay={0.15} y={32}>
-            <div className="rounded-2xl bg-white p-6 text-[#111111]">
-              <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">Sample return trip</p>
-              <dl className="num mt-4 space-y-3 text-base">
-                <div className="flex justify-between"><dt className="font-sans text-neutral-600">Gross</dt><dd className="font-semibold"><CountUp to={8400} prefix="₹" /></dd></div>
-                <div className="flex justify-between"><dt className="font-sans text-neutral-600">Detour</dt><dd className="font-semibold">− ₹650</dd></div>
-                <div className="flex justify-between border-t border-[#111111]/10 pt-3"><dt className="font-sans font-semibold">Net profit</dt><dd className="text-2xl font-bold text-[#16A34A]"><CountUp to={7750} prefix="₹" /></dd></div>
-                <div className="flex justify-between rounded-lg bg-[#F5C400] px-3 py-2"><dt className="font-sans font-semibold">Advance</dt><dd className="font-bold">₹5,040</dd></div>
-              </dl>
-            </div>
-          </Reveal>
-        </div>
-      </section>
-
       {/* Trust */}
       <section aria-label="Trust" className="bg-white">
         <Stagger className="mx-auto grid max-w-7xl gap-4 px-4 py-12 sm:px-6 md:grid-cols-3 lg:px-8">
           {[
-            { Icon: ShieldCheck, t: "KYC-verified drivers" },
+            { Icon: ShieldCheck, t: "KYC-verified partners" },
             { Icon: ScanLine, t: "Geofenced OTP" },
             { Icon: Signal, t: "Live GPS tracking" },
           ].map(({ Icon, t }) => (

@@ -330,7 +330,7 @@ export function QuoteCalculator() {
             href={`/shipper?origin=${originIdx}&dest=${destIdx}&weight=${weightKg}`}
             className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#F5C400] px-4 py-3 text-sm font-extrabold text-[#111111] shadow-xs transition-colors hover:bg-[#E6B800]"
           >
-            Book This Consignment Now
+            Book this load
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
