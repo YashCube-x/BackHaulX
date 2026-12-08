@@ -72,10 +72,10 @@ export default function RegisterPage() {
     <div className="mx-auto flex min-h-[calc(100vh-10rem)] max-w-lg flex-col justify-center px-4 py-12">
       <div className="rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-sm">
         <div className="mb-6">
-          <span className="inline-flex items-center rounded-full bg-[#FEF9C3] px-3 py-1 text-xs font-bold text-[#111827] ring-1 ring-[#F9C935]/60">
+          <span className="inline-flex items-center rounded-full bg-[#FFF6CC] px-3 py-1 text-xs font-bold text-[#111111] ring-1 ring-[#F5C400]/60">
             Join the Corridor Network
           </span>
-          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#111827]">
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#111111]">
             Create your BackHaulX account
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -106,7 +106,7 @@ export default function RegisterPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., Agra Leather Exports Pvt Ltd"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm text-[#111827] placeholder:text-slate-400 focus:border-[#F9C935] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F9C935]/40"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
               />
             </div>
           </div>
@@ -128,7 +128,7 @@ export default function RegisterPage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 9876543210"
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm text-[#111827] placeholder:text-slate-400 focus:border-[#F9C935] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F9C935]/40"
+                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
                 />
               </div>
             </div>
@@ -149,7 +149,7 @@ export default function RegisterPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="dispatch@company.in"
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm text-[#111827] placeholder:text-slate-400 focus:border-[#F9C935] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F9C935]/40"
+                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
                 />
               </div>
             </div>
@@ -168,7 +168,7 @@ export default function RegisterPage() {
                 id="role"
                 value={role}
                 onChange={(e) => setRole(e.target.value as UserRole)}
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm text-[#111827] focus:border-[#F9C935] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F9C935]/40"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
               >
                 {ROLE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -199,7 +199,7 @@ export default function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pl-9 pr-3 text-sm text-[#111827] placeholder:text-slate-400 focus:border-[#F9C935] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F9C935]/40"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
               />
             </div>
           </div>
@@ -207,7 +207,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#F9C935] px-4 py-3 text-sm font-bold text-[#111827] shadow-xs transition-colors hover:bg-[#FFCA20] disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#F5C400] px-4 py-3 text-sm font-bold text-[#111111] shadow-xs transition-colors hover:bg-[#E6B800] disabled:opacity-60"
           >
             {loading ? "Creating account..." : "Create Account"}
             <ArrowRight className="h-4 w-4" />
@@ -218,7 +218,7 @@ export default function RegisterPage() {
           Already registered?{" "}
           <Link
             href="/login"
-            className="font-bold text-[#111827] underline decoration-[#F9C935] decoration-2 underline-offset-4 hover:text-amber-700"
+            className="font-bold text-[#111111] underline decoration-[#F5C400] decoration-2 underline-offset-4 hover:text-amber-700"
           >
             Sign in
           </Link>

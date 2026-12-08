@@ -1,23 +1,28 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #111827;
+  --background: #fafaf7;
+  --foreground: #111111;
   --surface: #ffffff;
-  --border: #e2e8f0;
-  --rapido-yellow: #f9c935;
-  --rapido-yellow-bright: #ffca20;
-  --rapido-yellow-soft: #fef9c3;
-  --emerald: #10b981;
+  --border: rgba(17, 17, 17, 0.12);
+  --yellow: #f5c400;
+  --yellow-press: #e6b800;
+  --yellow-soft: #fff6cc;
+  --green: #16a34a;
+  --red: #dc2626;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
-  --color-rapido: var(--rapido-yellow);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --color-yellow: var(--yellow);
+  --color-ink: #111111;
+  --color-signal-green: var(--green);
+  --color-signal-red: var(--red);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jb), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 body {
@@ -26,6 +31,33 @@ body {
   font-family: var(--font-sans);
 }
 
-.tabular-nums {
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums,
+.num {
   font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+}
+
+/* Driver PWA: stop the browser's own pull-to-refresh / rubber-band so ours can work */
+.driver-shell {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

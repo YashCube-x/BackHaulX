@@ -631,22 +631,71 @@ export const api = {
 
   // Driver endpoints (typed here for shared usage)
   async matchTrip(body: TripMatchRequest): Promise<TripMatchResponse> {
-    return request<TripMatchResponse>("/api/v1/trips/match", {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
+    return request<TripMatchResponse>(
+      "/api/v1/trips/match",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+      () => {
+        const offer = (
+          id: number,
+          title: string,
+          weight_kg: number,
+          offered_rate: number
+        ): ConsignmentSummary => ({
+          id,
+          title,
+          status: "CORRIDOR_MATCHED",
+          weight_kg,
+          offered_rate,
+          pickup_otp: "",
+          delivery_otp: "",
+          assigned_trip_id: 4201,
+        });
+        const matched = [
+          offer(901, "Hardware pallets · Agra → Etawah", 850, 2100),
+          offer(902, "Glassware cartons · Firozabad → Kanpur", 500, 1450),
+          offer(903, "Textile bales · Agra → Kanpur", 1100, 2800),
+        ];
+        const gross = matched.reduce((s, c) => s + c.offered_rate, 0);
+        const detour = 650;
+        return {
+          trip_id: 4201,
+          job_status: "COMPLETED",
+          matched_consignments: matched,
+          route_steps: [],
+          economics: {
+            gross_billing: gross,
+            detour_cost: detour,
+            net_profit: gross - detour,
+            advance_60_pct: Math.round(gross * 0.6),
+          },
+        };
+      }
+    );
   },
 
   async acceptTrip(tripId: number): Promise<TripAcceptResponse> {
-    return request<TripAcceptResponse>(`/api/v1/trips/${tripId}/accept`, {
-      method: "POST",
-    });
+    return request<TripAcceptResponse>(
+      `/api/v1/trips/${tripId}/accept`,
+      { method: "POST" },
+      () => ({
+        trip_id: tripId,
+        status: "ASSIGNED" as const,
+        advance_amount: 3270,
+        google_maps_url:
+          "https://www.google.com/maps/dir/?api=1&origin=Agra&destination=Kanpur",
+      })
+    );
   },
 
   async declineTrip(tripId: number): Promise<TripDeclineResponse> {
-    return request<TripDeclineResponse>(`/api/v1/trips/${tripId}/decline`, {
-      method: "POST",
-    });
+    return request<TripDeclineResponse>(
+      `/api/v1/trips/${tripId}/decline`,
+      { method: "POST" },
+      () => ({ trip_id: tripId, status: "DECLINED" as const })
+    );
   },
 
   async sendTripLocation(
