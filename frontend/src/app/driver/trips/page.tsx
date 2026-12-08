@@ -6,6 +6,7 @@ import { Navigation, TriangleAlert } from "lucide-react";
 import { useDriver } from "@/components/driver/DriverContext";
 import { TruckLoadPlanner, type PlannerItem } from "@/components/truck/TruckLoadPlanner";
 import { formatInr, planLoads } from "@/lib/loadPlanner";
+import { MotionButton, press } from "@/components/driver/ui";
 
 export default function TripsPage() {
   const d = useDriver();
@@ -45,11 +46,11 @@ export default function TripsPage() {
 
       {!hasOffer && d.phase !== "ACCEPTED" && (
         <p className="rounded-xl border border-dashed border-[#111111]/30 bg-white p-4 text-sm text-neutral-700">
-          No loads to choose yet.{" "}
+          No loads yet.{" "}
           <Link href="/driver" className="font-bold underline underline-offset-4">
-            Broadcast your return trip
+            Find loads
           </Link>{" "}
-          and matched loads will appear here.
+          first.
         </p>
       )}
 
@@ -58,7 +59,7 @@ export default function TripsPage() {
           href="/driver/trip"
           className="flex h-12 items-center justify-center rounded-lg bg-[#F5C400] text-sm font-bold text-[#111111]"
         >
-          Go to active trip: OTP and tracking
+          Go to active trip
         </Link>
       )}
 
@@ -69,14 +70,15 @@ export default function TripsPage() {
           rel="noreferrer"
           className="flex h-12 items-center justify-center gap-2 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400]"
         >
-          <Navigation className="h-4 w-4" /> Trip accepted · open in Google Maps
+          <Navigation className="h-4 w-4" /> Open in Google Maps
         </a>
       )}
 
       {hasOffer && (
         <div className="safe-bottom fixed bottom-16 left-1/2 z-30 w-full max-w-md -translate-x-1/2 border-t border-[#111111]/12 bg-[#FAFAF7]/95 px-4 pb-3 pt-3 backdrop-blur-0">
-          <button
+          <MotionButton
             type="button"
+            {...press}
             disabled={!canConfirm}
             onClick={() => void d.confirm()}
             className="num flex h-12 w-full items-center justify-center rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400] disabled:opacity-40"
@@ -84,7 +86,7 @@ export default function TripsPage() {
             {chosen.length === 0
               ? "Select a load"
               : `Confirm ${chosen.length} load${chosen.length > 1 ? "s" : ""}, ${formatInr(chosenKg)} kg · ₹${formatInr(chosenRate)}`}
-          </button>
+          </MotionButton>
         </div>
       )}
     </div>
