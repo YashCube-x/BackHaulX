@@ -97,11 +97,11 @@ export function TruckLoadPlanner({
           onSelect={(id) => setSelectedBay((cur) => (cur === id ? null : id))}
         />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#111111]/10 px-4 py-2.5 text-[11px] text-neutral-600">
-          <Legend swatch="border border-[#16A34A] bg-white" label="Free" />
+          <Legend swatch="border border-[#16A34A] bg-[#16A34A]/40" label="Free" />
           <Legend swatch="bg-[#F5C400]" label="Booked" />
           <Legend swatch="bg-[#111111]" label="Adding now" />
           <Legend swatch="bg-[#DC2626]" label="Full" />
-          <span className="ml-auto hidden sm:inline">Drag to rotate · tap a bay</span>
+          <span className="ml-auto text-[11px] text-neutral-500">Labels show free kg · drag to rotate · tap a bay</span>
         </div>
       </div>
 

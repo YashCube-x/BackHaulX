@@ -42,7 +42,10 @@ function Bay({
   const addedFrac = view.addedKg / view.capacityKg;
   const bookedH = Math.max(0, bookedFrac * h);
   const addedH = Math.max(0, addedFrac * h);
+  const usedH = bookedH + addedH;
+  const freeH = Math.max(0, h - usedH);
   const full = view.state === "FULL";
+  const GREEN_TEXT = "#15803D";
   const outline = selected ? INK : full ? RED : GREEN;
 
   return (
@@ -91,24 +94,44 @@ function Bay({
         </mesh>
       )}
 
+      {/* Free space: the empty part of the bay, filled green */}
+      {freeH > 0.02 && (
+        <mesh position={[0, -h / 2 + usedH + freeH / 2, 0]}>
+          <boxGeometry args={[w * 0.94, freeH, d * 0.94]} />
+          <meshStandardMaterial
+            color={GREEN}
+            transparent
+            opacity={0.34}
+            depthWrite={false}
+            roughness={0.8}
+          />
+          <Edges color={GREEN} lineWidth={1.2} />
+        </mesh>
+      )}
+
       <Html
         center
-        position={[0, h * 0.18, d / 2 + 0.02]}
-        distanceFactor={7.5}
+        position={[0, 0, d / 2 + 0.03]}
+        distanceFactor={7}
         style={{ pointerEvents: "none" }}
         zIndexRange={[10, 0]}
       >
         <div
-          className="whitespace-nowrap rounded px-1 py-px text-center font-mono text-[10px] font-semibold leading-tight"
+          className="flex items-center gap-1 whitespace-nowrap rounded-md bg-white px-1 py-0.5 font-mono text-[10px] leading-none shadow-[0_0_0_1px_rgba(17,17,17,0.22)]"
           style={{
-            background: selected ? INK : "rgba(255,255,255,0.92)",
-            color: selected ? YELLOW : INK,
-            border: `1px solid ${selected ? INK : "rgba(17,17,17,0.18)"}`,
+            boxShadow: selected
+              ? `0 0 0 2px ${INK}`
+              : `0 0 0 1px ${full ? RED : "rgba(17,17,17,0.22)"}`,
           }}
         >
-          {view.id}
-          <span className="ml-1 font-normal opacity-75">
-            {full ? "full" : formatInr(view.freeKg)}
+          <span
+            className="rounded px-1 py-0.5 font-bold"
+            style={{ background: selected ? YELLOW : INK, color: selected ? INK : YELLOW }}
+          >
+            {view.id}
+          </span>
+          <span className="font-bold" style={{ color: full ? RED : GREEN_TEXT }}>
+            {full ? "FULL" : formatInr(view.freeKg)}
           </span>
         </div>
       </Html>
