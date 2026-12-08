@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { AnimatePresence, motion } from "motion/react";
+import { CountUp, Reveal } from "@/components/motion/primitives";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -224,19 +226,16 @@ export function ShipperPortalClient() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-[#E2E8F0] pb-6 sm:flex-row sm:items-end">
+      <Reveal y={14}><div className="mb-8 flex flex-col justify-between gap-4 border-b border-[#E2E8F0] pb-6 sm:flex-row sm:items-end">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF6CC] px-3 py-1 text-xs font-bold text-[#111111] ring-1 ring-[#F5C400]/60">
             <Package className="h-3.5 w-3.5" />
-            MSME Shipper Portal
+            Shipper portal
           </span>
-          <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-[#111111] sm:text-3xl">
-            Post LTL Consignments &amp; Manage OTPs
+          <h1 className="font-display mt-2.5 text-3xl sm:text-4xl">
+            Your shipments
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Book loads onto returning highway trucks and share Pickup / Delivery
-            OTPs with your factory gate and receiver.
-          </p>
+          <p className="mt-1 text-sm text-slate-600">Book a load. Share the OTPs. Track it live.</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -244,8 +243,8 @@ export function ShipperPortalClient() {
             <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
               Active Loads
             </div>
-            <div className="font-mono text-xl font-black text-[#111111] tabular-nums">
-              {activeCount}
+            <div className="num text-xl font-black text-[#111111]">
+              <CountUp to={activeCount} />
             </div>
           </div>
           <button
@@ -259,11 +258,12 @@ export function ShipperPortalClient() {
             Refresh
           </button>
         </div>
-      </div>
+      </div></Reveal>
 
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Left: Post Consignment Form */}
         <section className="lg:col-span-5">
+          <Reveal delay={0.1}>
           <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm">
             <div className="mb-5 flex items-center gap-3">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5C400] text-[#111111] shadow-xs">
@@ -271,10 +271,10 @@ export function ShipperPortalClient() {
               </span>
               <div>
                 <h2 className="text-base font-extrabold text-[#111111]">
-                  New LTL Consignment
+                  New load
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Matches automatically within 15 km highway corridor
+                  Auto-matched within 15 km of the highway
                 </p>
               </div>
             </div>
@@ -286,7 +286,12 @@ export function ShipperPortalClient() {
             )}
 
             {createdBanner && (
-              <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ type: "spring", visualDuration: 0.4, bounce: 0.3 }}
+                className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"
+              >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wide text-emerald-800">
                     Consignment #{createdBanner.id} Created
@@ -311,7 +316,7 @@ export function ShipperPortalClient() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </motion.div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -503,31 +508,29 @@ export function ShipperPortalClient() {
                 </div>
               )}
 
-              <button
+              <motion.button
                 type="submit"
+                whileTap={{ scale: 0.97 }}
                 disabled={submitting}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#F5C400] px-4 py-3 text-sm font-extrabold text-[#111111] shadow-xs transition-colors hover:bg-[#E6B800] disabled:opacity-60"
               >
-                {submitting
-                  ? "Posting Consignment..."
-                  : "Post LTL Consignment & Generate OTPs"}
-              </button>
+                {submitting ? "Posting..." : "Post load"}
+              </motion.button>
             </form>
           </div>
+          </Reveal>
         </section>
 
         {/* Right: Active Bookings + OTPs */}
         <section className="lg:col-span-7">
+          <Reveal delay={0.2}>
           <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm">
             <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-base font-extrabold text-[#111111]">
-                  My Consignments &amp; Verification OTPs
+                  My loads
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Share Pickup OTP at loading and Delivery OTP only after
-                  e-PoD inspection.
-                </p>
+                <p className="text-xs text-slate-500">Pickup OTP at loading. Delivery OTP after inspection.</p>
               </div>
 
               <div className="inline-flex rounded-full border border-[#E2E8F0] bg-[#FAFAF7] p-1">
@@ -536,17 +539,24 @@ export function ShipperPortalClient() {
                     key={tab}
                     type="button"
                     onClick={() => setFilterTab(tab)}
-                    className={`rounded-full px-3.5 py-1 text-xs font-bold transition-colors ${
-                      filterTab === tab
-                        ? "bg-[#111111] text-white shadow-xs"
-                        : "text-slate-600 hover:text-[#111111]"
+                    className={`relative rounded-full px-3.5 py-1 text-xs font-bold transition-colors ${
+                      filterTab === tab ? "text-white" : "text-slate-600 hover:text-[#111111]"
                     }`}
                   >
+                    {filterTab === tab && (
+                      <motion.span
+                        layoutId="shipper-tab"
+                        transition={{ type: "spring", visualDuration: 0.35, bounce: 0.2 }}
+                        className="absolute inset-0 rounded-full bg-[#111111]"
+                      />
+                    )}
+                    <span className="relative">
                     {tab === "ALL"
                       ? "All"
                       : tab === "ACTIVE"
                       ? "Active"
                       : "Delivered"}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -568,14 +578,21 @@ export function ShipperPortalClient() {
                   No consignments in this view
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Use the form on the left to post your first LTL load.
+                  Post your first load.
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
-                {filteredConsignments.map((item) => (
-                  <article
+                <AnimatePresence mode="popLayout" initial>
+                {filteredConsignments.map((item, i) => (
+                  <motion.article
                     key={item.id}
+                    layout
+                    initial={{ opacity: 0, y: 18 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1], delay: Math.min(i, 6) * 0.05 }}
+                    whileHover={{ y: -2, boxShadow: "0 10px 24px -14px rgba(17,17,17,0.3)" }}
                     className="rounded-2xl border border-[#E2E8F0] bg-[#FAFAF7] p-4 transition-colors hover:border-slate-300"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -606,7 +623,7 @@ export function ShipperPortalClient() {
                       </div>
 
                       <div className="text-right">
-                        <div className="font-mono text-base font-black text-[#111111] tabular-nums">
+                        <div className="num text-base font-black text-[#111111]">
                           ₹{item.offered_rate.toLocaleString("en-IN")}
                         </div>
                         <div className="font-mono text-xs text-slate-500 tabular-nums">
@@ -675,11 +692,13 @@ export function ShipperPortalClient() {
                         </button>
                       </div>
                     </div>
-                  </article>
+                  </motion.article>
                 ))}
+                </AnimatePresence>
               </div>
             )}
           </div>
+          </Reveal>
         </section>
       </div>
     </div>

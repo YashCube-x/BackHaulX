@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-08] — UI: premium motion on shipper portal (Module 6)
+- What Changed: `components/ShipperPortalClient.tsx`: header and cards reveal, active-load count-up, sliding filter pill, animated list enter/exit/hover, created-banner spring, press feedback; copy trimmed ("Your shipments", "New load", "My loads"). Behaviour and API calls unchanged.
+- Contract Impact: None
+- Action needed: Monika: e2e selectors changed: heading "Your shipments", submit button text "Post load" (was "Post LTL Consignment & Generate OTPs").
+
 ### [2026-12-08] — UI: premium motion on all driver pages (Module 8)
 - What Changed: `components/driver/ui.tsx` (Stack/Rise stagger, Pop, spring Switch, animated Bar, press feedback); applied to `/driver`, `/driver/trips`, `/driver/trip`, `/driver/earnings`, `/driver/profile`: staggered entry, animated truck-load bar, earnings bars grow, count-up money, offer/accepted/complete cards pop, step bars fill. Copy trimmed. Browser-verified flow: find loads, accept, start trip.
 - Contract Impact: None
