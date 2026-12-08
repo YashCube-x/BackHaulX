@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-08] — Team onboarding: Monika joined (shared-doc update)
+- **What Changed:** Added `MONIKA.md`; `AGENTS.md`/`GITHUB_WORKFLOW.md` updated for 3 developers; PR template added.
+- **Contract Impact:** None.
+- **Action needed:** Suryansh: read `MONIKA.md` in pre-flight; share docker-compose service names/ports + seed command with Monika (she owns `infra/`).
+
 ### [2026-12-07] — Project Kickoff
 - **What Changed:** Repository initialized with `PRD.md`, `MODULES.md`, `API_CONTRACTS.md`, `AGENTS.md`, and `GITHUB_WORKFLOW.md`.
 - **Contract Impact:** Baseline contracts defined in `API_CONTRACTS.md`.

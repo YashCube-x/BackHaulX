@@ -2,7 +2,7 @@
 
 **Project Type:** B.Tech Final Year Major Project & Real-World Scalable Logistics Platform  
 **Target Domain:** Regional Inter-City Highway LTL Freight Pooling & Return-Truck Monetization  
-**Owners:** Suryansh (Backend + Ops Web) & Suyash (Frontend + Mobile App + UI/UX)
+**Owners:** Suryansh (Backend + Ops Web), Suyash (Frontend + Mobile App + UI/UX) & Monika (Micro-Hub PWA, Invoice UI, QA/E2E, Infra/CI)
 
 ---
 
@@ -35,7 +35,8 @@
 | **Ops Control Tower Web** | Next.js (`/admin` routes), Tailwind CSS, Leaflet | Suryansh |
 | **Customer & Seller Web** | Next.js (`/`, `/shipper`, `/track/[id]`), TypeScript, Tailwind CSS, Leaflet | Suyash |
 | **Driver Mobile App** | React Native (Expo) + TypeScript + Expo Location/Camera | Suyash |
-| **Optional Extensions** | Micro-Hub PWA (`/hub`), Telegram/WhatsApp Fallback Bot | Suyash (PWA) / Suryansh (Bot) |
+| **Optional Extensions** | Micro-Hub PWA (`/hub`), Telegram/WhatsApp Fallback Bot | Monika (PWA) / Suryansh (Bot) |
+| **QA & Infra** | Playwright E2E, docker-compose, GitHub Actions CI | Monika |
 
 ---
 

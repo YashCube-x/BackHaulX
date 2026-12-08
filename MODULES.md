@@ -1,6 +1,6 @@
 # BackHaulX — Module Breakdown, Ownership & Testing Matrix
 
-All work is divided into **12 non-overlapping modules** across **3 Delivery Phases**. Neither developer may build features outside their assigned modules without updating `PRD.md` and `API_CONTRACTS.md` via PR.
+All work is divided into **12 non-overlapping modules** across **3 Delivery Phases**, plus Monika's cross-cutting QA/Infra track (E2E tests, docker-compose, CI). No developer may build features outside their assigned modules without updating `PRD.md` and `API_CONTRACTS.md` via PR.
 
 ---
 
@@ -65,11 +65,11 @@ All work is divided into **12 non-overlapping modules** across **3 Delivery Phas
 ## Phase 3: Production Hardening, Fintech & Hybrid Feeder Network
 
 ### Module 11: Escrow Payments, UPI Advance & GST Invoice Engine
-- **Owner:** Suryansh (Backend Ledger + RazorpayX Sandbox) & Suyash (Invoice PDF UI)
+- **Owner:** Suryansh (Backend Ledger + RazorpayX Sandbox) & Monika (Invoice PDF UI)
 - **Features:** Sandbox payment gateway integration (shipper escrow lock on booking, 60% fuel advance trigger on driver accept, 40% settlement on `DELIVERED`); downloadable GST/Trip Invoice summary.
 - **Testing:** Idempotent webhook test ensuring duplicate payment callbacks never double-credit a driver wallet.
 
 ### Module 12: Micro-Hub PWA (`/hub`) & Optional Bot Fallback
-- **Owner:** Suyash (Micro-Hub PWA `/hub`) & Suryansh (Optional Telegram/WhatsApp Webhook Fallback)
+- **Owner:** Monika (Micro-Hub PWA `/hub`) & Suryansh (Optional Telegram/WhatsApp Webhook Fallback)
 - **Features:** Highway dhaba/toll partner PWA to scan-in/scan-out parcels during city no-entry hours; lightweight messaging bot webhook for drivers on low-end phones.
 - **Testing:** Hub scan-in/scan-out state update test; webhook signature validation test.

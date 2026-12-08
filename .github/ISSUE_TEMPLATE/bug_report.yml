@@ -1,0 +1,34 @@
+name: Bug report (QA)
+description: A reproducible problem found while testing
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Owner (whose code is broken)
+      options: [owner:suryansh, owner:suyash, owner:monika, unknown]
+    validations: { required: true }
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options: [sev1-blocker, sev2-major, sev3-minor]
+    validations: { required: true }
+  - type: input
+    id: module
+    attributes: { label: "Module (e.g. M6, M4)" }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce, description: "Exact commands / URLs / payloads" }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: "Expected (cite API_CONTRACTS.md / MODULES.md line)" }
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes: { label: "Actual (error text, status code, response body)" }
+    validations: { required: true }
+  - type: input
+    id: branch
+    attributes: { label: Branch / commit tested }
