@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { motion, useAnimationControls } from "motion/react";
 import { Camera, Loader2, X } from "lucide-react";
 
 interface Props {
@@ -22,6 +23,7 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const shake = useAnimationControls();
 
   useEffect(() => {
     if (!open) return;
@@ -54,6 +56,7 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
       await onSubmit(otp, photo);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
+      void shake.start({ x: [0, -10, 10, -8, 8, -4, 0], transition: { duration: 0.45 } });
       setBusy(false);
       return;
     }
@@ -62,8 +65,26 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-labelledby="otp-title">
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-[#111111]/55" />
-      <div className="safe-bottom relative w-full max-w-md rounded-t-2xl bg-white p-5">
+      <motion.button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.25 }}
+        className="absolute inset-0 bg-[#111111]/55"
+      />
+      <motion.div
+        className="safe-bottom relative w-full max-w-md rounded-t-2xl bg-white p-5"
+        initial={{ y: "100%" }}
+        animate={{ y: 0 }}
+        transition={{ type: "spring", visualDuration: 0.4, bounce: 0.15 }}
+        drag="y"
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0, bottom: 0.6 }}
+        onDragEnd={(_, info) => { if (info.offset.y > 120 || info.velocity.y > 600) onClose(); }}
+      >
+        <span aria-hidden className="mx-auto mb-3 block h-1.5 w-10 rounded-full bg-[#111111]/15" />
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="otp-title" className="font-display text-xl">{title}</h2>
@@ -77,17 +98,37 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
         <label className="mt-4 block text-xs font-bold uppercase tracking-wide text-neutral-500" htmlFor="otp-input">
           4-digit OTP
         </label>
-        <input
-          id="otp-input"
-          ref={inputRef}
-          value={otp}
-          onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={4}
-          placeholder="••••"
-          className="num mt-1 h-16 w-full rounded-xl border-2 border-[#111111] bg-white text-center text-3xl font-bold tracking-[0.6em] focus:outline-none focus:ring-2 focus:ring-[#F5C400] focus:ring-offset-2"
-        />
+        <motion.div animate={shake} className="relative mt-2">
+          <div className="grid grid-cols-4 gap-3" aria-hidden>
+            {[0, 1, 2, 3].map((n) => {
+              const filled = n < otp.length;
+              const current = n === otp.length;
+              return (
+                <motion.div
+                  key={n}
+                  animate={{ scale: filled ? [1, 1.08, 1] : 1 }}
+                  transition={{ duration: 0.2 }}
+                  className={`num flex h-16 items-center justify-center rounded-xl border-2 text-3xl font-bold ${
+                    filled ? "border-[#111111] bg-[#FFF6CC]" : current ? "border-[#F5C400] bg-white ring-2 ring-[#F5C400]/40" : "border-[#111111]/25 bg-white"
+                  }`}
+                >
+                  {filled ? otp[n] : ""}
+                </motion.div>
+              );
+            })}
+          </div>
+          <input
+            id="otp-input"
+            ref={inputRef}
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={4}
+            aria-label="4-digit OTP"
+            className="absolute inset-0 h-full w-full cursor-text opacity-0"
+          />
+        </motion.div>
         {hint && <p className="mt-2 text-xs text-neutral-500">{hint}</p>}
 
         {requirePhoto && (
@@ -100,7 +141,7 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
               ) : (
                 <Camera className="h-6 w-6" />
               )}
-              <span>{photo ? "Retake photo" : "Take a photo of the delivered goods"}</span>
+              <span>{photo ? "Retake photo" : "Photo of delivered goods"}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -122,16 +163,17 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
           </p>
         )}
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.97 }}
           disabled={!ready || busy}
           onClick={() => void submit()}
           className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400] disabled:opacity-40"
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {submitLabel}
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
     </div>
   );
 }

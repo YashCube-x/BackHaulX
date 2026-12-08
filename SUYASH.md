@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-08] — UI: premium OTP sheet, tracking page, KYC (Modules 8, 9)
+- What Changed: `components/driver/OtpSheet.tsx` (spring bottom sheet, drag-down to close, 4 OTP boxes over one real input so autofill still works, shake on wrong OTP); `/track/[id]` reveal and animated timeline checks; `/driver/kyc` stagger and press feedback. Logic and API calls unchanged.
+- Contract Impact: None
+- Action needed: Monika: OTP field is still `#otp-input` (one input), now visually 4 boxes; fill it as before.
+
 ### [2026-12-08] — Role-based login + hidden role pages (Modules 5, 6, 8)
 - What Changed: login/register now have two tabs ("I send goods" = role SELLER, "I drive a truck" = DRIVER); landing page and Navbar no longer show shipper/driver pages or driver section; `RoleGate` (client guard) on `/driver/*` (DRIVER only) and `/shipper` (SELLER/CUSTOMER); after sign-in each role lands on `lib/roles.ts` `homeFor()`: DRIVER `/driver`, SELLER/CUSTOMER `/shipper`, ADMIN `/admin`, HUB_STAFF `/hub`. Hidden `/login?as=staff` for ADMIN/HUB_STAFF. Public register no longer offers HUB_STAFF/CUSTOMER. `api.login(body, mockRole)` second arg is demo-mode only.
 - Contract Impact: None (uses existing `/auth/login`, `/auth/register`, `role` in user). Note: the guard is UX only; the backend must enforce roles on every endpoint from the JWT.
