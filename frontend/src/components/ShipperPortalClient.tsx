@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -593,6 +594,14 @@ export function ShipperPortalClient() {
                         <h3 className="mt-1.5 text-sm font-extrabold text-[#111111]">
                           {item.title}
                         </h3>
+                        {item.status !== "CREATED" && item.status !== "CANCELLED" && (
+                          <Link
+                            href={`/track/${item.id}${item.assigned_trip_id ? `?trip=${item.assigned_trip_id}` : ""}`}
+                            className="mt-2 inline-flex min-h-9 items-center gap-1 rounded-lg bg-[#111111] px-3 text-xs font-bold text-[#F5C400]"
+                          >
+                            <MapPin className="h-3.5 w-3.5" /> Track live
+                          </Link>
+                        )}
                       </div>
 
                       <div className="text-right">

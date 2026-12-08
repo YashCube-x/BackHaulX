@@ -1,9 +1,12 @@
+import { Suspense } from "react";
 import { Navbar } from "@/components/Navbar";
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <Navbar />
+      <Suspense fallback={<div className="h-16" />}>
+        <Navbar />
+      </Suspense>
       <main className="flex-1">{children}</main>
       <footer className="border-t border-[#111111]/10 bg-white py-8 text-sm text-neutral-600">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">

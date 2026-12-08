@@ -7,11 +7,16 @@
 
 ## Current Status
 - **Active Phase (2026-12-08):** Landing redesign + Driver **PWA** (`/driver`) + 3D truck load planner (Three.js). PWA-first: `mobile/` (Expo) is paused. Earlier phases: Phase 1–2 — Modules 5 & 6 (`frontend/`) and Module 8 (`mobile/`) styled with Rapido-inspired Yellow & White aesthetic, Demo Mode ON by default, and verified against `API_CONTRACTS.md`.
-- **Next Up:** (Phase A trip execution done, PR open) Module 9 (Live Tracking `/track/[id]`) and integration against live FastAPI + WebSocket endpoints.
+- **Next Up:** (Modules 8 trip execution and 9 tracking done, PRs open) integration against live FastAPI + WebSocket endpoints.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-08] — Module 9: Live tracking `/track/[id]`
+- What Changed: `frontend/src/app/(site)/track/[id]/page.tsx`, `components/track/{TrackMap,TrackMapView,useLiveTrack}.ts(x)`, `lib/polyline.ts`, "Track live" link in `ShipperPortalClient.tsx`, Navbar wrapped in Suspense in `(site)/layout.tsx`; deps `leaflet`, `react-leaflet`, `@types/leaflet`. Uses `GET /consignments/{id}/track` snapshot, then `ws://.../ws/track/{trip_id}` (LOCATION_UPDATE, STATUS_CHANGE) with exponential backoff and 10-30s REST polling fallback; demo mode simulates a drive on NH-19.
+- Contract Impact: None changed. Gaps: (a) track response has no `trip_id`, so the link passes `?trip=<assigned_trip_id>` from `ConsignmentSummary`; (b) `route_polyline` format is not specified, decoded as Google encoded polyline (precision 5), else no route line drawn.
+- Action needed: Suryansh: confirm `route_polyline` encoding and consider adding `trip_id` to the track response (contract PR first). Monika: e2e on `/track/901?trip=4201` (demo mode shows map, ETA, 4-step timeline).
 
 ### [2026-12-08] — Module 8: Driver PWA trip execution (`/driver/trip`, `/driver/kyc`)
 - What Changed: `frontend/src/app/driver/trip/page.tsx` (share location every 5s via `useGpsTelemetry`, pickup OTP, delivery OTP + PoD photo, stop distances), `frontend/src/app/driver/kyc/page.tsx`, `components/driver/OtpSheet.tsx`, `useGpsTelemetry.ts`, `DriverContext.tsx` (execution state), `lib/geo.ts`, `lib/driverMock.ts`, `lib/api.ts` (mocks for location, verify-pickup OTP 1234, verify-delivery OTP 5678). Links added from Home, Trips, Profile.
