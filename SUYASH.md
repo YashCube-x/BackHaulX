@@ -6,12 +6,38 @@
 ---
 
 ## Current Status
-- **Active Phase:** Repo & PRD Initialized (No app code pushed yet)
-- **Next Up:** Module 5 (Next.js Web Shell + Design System + Auth UI) & Expo Driver App scaffolding.
+- **Active Phase:** Phase 1–2 — Modules 5 & 6 (`frontend/`) and Module 8 (`mobile/`) styled with Rapido-inspired Yellow & White aesthetic, Demo Mode ON by default, and verified against `API_CONTRACTS.md`.
+- **Next Up:** Module 9 (Live Tracking `/track/[id]`) and integration against live FastAPI + WebSocket endpoints.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-08] — Team onboarding: Monika joined
+- **What Changed:** Module 11 UI (Invoice PDF) and Module 12 UI (`/hub` PWA) moved from Suyash to Monika. `AGENTS.md` now covers 3 developers + git rules.
+- **Contract Impact:** None.
+- **Action needed:** Suyash: do not build `/hub` or invoice UI; read `MONIKA.md` in every pre-flight; stage only owned paths and use `suyash/*` branches + PRs.
+
+### [2026-12-07] — Module 8: Driver Partner Mobile App (React Native / Expo)
+- **What Changed:**
+  - Scaffolded Expo TypeScript Driver App in `mobile/`.
+  - `mobile/src/types/contracts.ts`, `mobile/src/api/client.ts`, `mobile/src/api/mockData.ts`: Typed API client strictly matching `API_CONTRACTS.md` (Auth, KYC, Trip Match/Accept/Decline with `409 Conflict` handling, 5s GPS stream, Pickup/Delivery OTP + e-PoD) with offline mock fallback toggle.
+  - `mobile/src/hooks/useGpsTelemetry.ts`: 5-second GPS location streamer (`POST /api/v1/trips/{id}/location`) with simulated highway fallback.
+  - `mobile/src/screens/LoginKycScreen.tsx`, `BroadcastTripScreen.tsx`, `ActiveTripScreen.tsx`, `EarningsLedgerScreen.tsx`, plus `DetourOfferCard.tsx` and `OtpPodModal.tsx`: Full driver flow including KYC upload, empty return trip broadcast, detour profit breakdown, Google Maps deep-link launcher, geofenced OTP + e-PoD photo verification, and earnings ledger.
+- **Contract Impact:** Strictly matches `API_CONTRACTS.md` v1.
+- **For Suryansh:** Driver app is ready to connect to live `http://localhost:8000` endpoints (Modules 1, 3, 4, 7).
+
+### [2026-12-07] — Modules 5 & 6: Next.js Web Shell, Auth UI, Quote Calculator & MSME Shipper Portal
+- **What Changed:**
+  - Scaffolded Next.js App Router + TypeScript + Tailwind CSS in `frontend/`.
+  - `frontend/src/lib/api.ts`: Shared typed API client strictly matching `API_CONTRACTS.md` enums, endpoints, and error format, with offline mock fallback toggle.
+  - `frontend/src/lib/corridors.ts`: Indian highway corridor presets (NH-19, NH-48, NH-60) & city hubs.
+  - `frontend/src/app/layout.tsx`, `frontend/src/app/globals.css`, `frontend/src/components/Navbar.tsx`, `frontend/src/components/StatusBadge.tsx`: Design system, responsive navigation, and offline mock mode toggle.
+  - `frontend/src/app/login/page.tsx`, `frontend/src/app/register/page.tsx`: Auth UI (`SELLER`, `CUSTOMER`, `DRIVER`, `HUB_STAFF`).
+  - `frontend/src/app/page.tsx`, `frontend/src/components/QuoteCalculator.tsx`: Landing page with Market FTL vs BackHaulX Pooled Rate calculator (`POST /api/v1/consignments/quote`).
+  - `frontend/src/app/shipper/page.tsx`, `frontend/src/components/ShipperPortalClient.tsx`: MSME Seller Portal to post LTL consignments (`POST /api/v1/consignments`) and view active bookings + Pickup/Delivery OTPs (`GET /api/v1/consignments/my`).
+- **Contract Impact:** Strictly matches `API_CONTRACTS.md` v1.
+- **For Suryansh:** Frontend builds cleanly (`npm run build` passes). Ready to connect to live `http://localhost:8000` endpoints as Modules 1–4 come online.
 
 ### [2026-12-07] — Project Kickoff & Documentation Setup
 - **What Changed:** Initialized `BackHaulX` repository structure, `PRD.md`, `MODULES.md`, `API_CONTRACTS.md`, `AGENTS.md`, and `GITHUB_WORKFLOW.md`.
