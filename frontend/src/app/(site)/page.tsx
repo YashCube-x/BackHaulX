@@ -221,13 +221,13 @@ function CorridorSvg() {
           <g key={t.label}>
             <circle cx={t.x} cy={t.x === 60 ? 100 : t.x === 330 ? 94 : t.x === 640 ? 100 : 100} r="9" fill="#fff" stroke="#111111" strokeWidth="4" />
             <text x={t.x} y="160" textAnchor="middle" fontSize="15" fontWeight="700" fill="#111111">{t.label}</text>
-            <text x={t.x} y="178" textAnchor="middle" fontSize="12" fill="#6B6B66" fontFamily="var(--font-jb)">{t.km}</text>
+            <text x={t.x} y="178" textAnchor="middle" fontSize="12" fill="#6B6B66">{t.km}</text>
           </g>
         ))}
         {trucks.map((t) => (
           <g key={t.x} transform={`translate(${t.x},0)`}>
             <rect x="-48" y="18" width="96" height="26" rx="6" fill="#111111" />
-            <text x="0" y="35" textAnchor="middle" fontSize="12" fontWeight="600" fill="#F5C400" fontFamily="var(--font-jb)">{t.free}</text>
+            <text x="0" y="35" textAnchor="middle" fontSize="12" fontWeight="600" fill="#F5C400">{t.free}</text>
             <path d="M0 44 V 84" stroke="#111111" strokeWidth="2" />
             <circle cx="0" cy="92" r="6" fill="#16A34A" stroke="#fff" strokeWidth="2" />
           </g>

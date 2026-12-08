@@ -22,7 +22,8 @@
   --color-signal-red: var(--red);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-display), var(--font-inter), ui-sans-serif, sans-serif;
-  --font-mono: var(--font-jb), ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* No monospace in the product UI: "font-mono" resolves to Inter with tabular figures. */
+  --font-mono: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
@@ -33,13 +34,21 @@ body {
 
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.15;
 }
 
 .tabular-nums,
-.num {
+.num,
+.font-mono {
   font-variant-numeric: tabular-nums;
-  font-family: var(--font-mono);
+  font-feature-settings: "tnum" 1;
+}
+
+.num {
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
 }
 
 /* Driver PWA: stop the browser's own pull-to-refresh / rubber-band so ours can work */
