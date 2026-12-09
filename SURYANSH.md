@@ -6,8 +6,8 @@
 ---
 
 ## Current Status
-- **Active Phase:** Phase 1–3 Backend (Modules 1, 2, 3, 4, 7, 10, 11, 12 + Uploads) implemented & verified (`25 passed` in `pytest`) on `suryansh/m2-m4-consignments`
-- **Next Up:** Merge Suryansh's backend PR(s) into `main`, then build Ops Control Tower UI (`frontend/src/app/admin/`) once Suyash's Next.js shell PR merges to `main`.
+- **Active Phase:** Phase 1–3 Backend (Modules 1, 2, 3, 4, 7, 10, 11, 12 + Uploads) & Module 10 Ops Control Tower UI (`/admin`) implemented & verified (`25 passed` in `pytest`, `eslint` + `npm run build` clean) on `suryansh/m2-m4-consignments`
+- **Next Up:** Merge Suryansh's PR into `main`, then coordinate with Monika on `infra/docker-compose.yml` + `e2e/` + `/hub` + `/invoice`.
 
 ---
 
@@ -19,6 +19,7 @@
   - `backend/app/services/{geo,pricing,optimizer,state_machine,realtime,escrow}.py`: Implemented OSRM highway routing + precision-5 polyline encoder/decoder, PostGIS `ST_Buffer(15km)` + `ST_Contains` corridor pruning, marginal detour pricing, Google OR-Tools `pywrapcp` PDPTW solver (`<200ms`), strict shipment state machine, Redis `GEOADD` + WebSocket hub, and idempotent escrow ledger.
   - `backend/app/api/v1/{consignments,trips,ws,admin,payments,hub,bot}.py`, `backend/app/schemas/{consignment,trip}.py`, `backend/app/seed.py`, `backend/Dockerfile`, `backend/README.md`: Implemented all remaining `API_CONTRACTS.md` endpoints (`quote`, `consignments`, `my`, `track`, `trips/match`, `accept` with `FOR UPDATE` + partial `consignment_ids`, `decline`, `location`, `pickup-verify`, `deliver-verify`, `WS /ws/track/{trip_id}`), Admin Control Tower APIs (`/admin/drivers`, `/admin/control-tower`, `/admin/consignments/{id}/reassign`), Module 11 Escrow webhook + GST invoice summary, and Module 12 Micro-Hub scans + signed Bot fallback webhook.
   - `backend/tests/test_{m2_geospatial,m3_ortools_locking,m4_lifecycle_otp_pod,m7_realtime_ws,m10_m11_m12}.py`: Added comprehensive test suite (`25 passed`).
+  - `frontend/src/app/admin/{page,AdminMap}.tsx`: Added Module 10 Ops Control Tower UI (`/admin`) with `RoleGate`, Leaflet 15km corridor polygons & live truck pins, Driver KYC Approval Queue, and Consignment release / OTP unlock overrides (`eslint` + `npm run build` passed).
 - **Contract Impact:** Implements 100% of `API_CONTRACTS.md` Sections 3A, A2, 3B, 3C, 4, and 5, plus Module 10/11/12 backend routes (`/admin/*`, `/payments/*`, `/hub/*`, `/bot/webhook`).
 - **Action needed:**
   - **Suyash:** Once PRs merge, switch `NEXT_PUBLIC_USE_MOCK_API=false` against `http://localhost:8000`; `/api/v1/consignments/my`, `/api/v1/consignments/{id}/track` (`trip_id` + `route_polyline`), `/api/v1/uploads`, `/api/v1/trips/{id}/accept` (`consignment_ids`), and `WS /ws/track/{trip_id}` are all live.
