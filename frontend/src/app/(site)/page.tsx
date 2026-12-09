@@ -5,7 +5,7 @@ import { LandingTruck } from "@/components/LandingTruck";
 import { CountUp, Reveal, Stagger, StaggerItem, WordReveal } from "@/components/motion/primitives";
 import { HoverLift } from "@/components/motion/HoverLift";
 import { CorridorAnimated } from "@/components/motion/CorridorAnimated";
-import { BoxesArt, ContainerArt, PlaneArt, RoadArt, ShipArt, TruckArt } from "@/components/landing/Art";
+import { BoxesArt, ContainerArt, RoadArt, ShipArt, TruckArt } from "@/components/landing/Art";
 import { BoxIcon } from "@/components/landing/Art";
 import { Ribbon } from "@/components/landing/Ribbon";
 import { TrackWidget } from "@/components/landing/TrackWidget";
@@ -122,7 +122,7 @@ export default function HomePage() {
               <ServiceCard Art={ShipArt} label="Ship transportation" note="Planned" />
             </StaggerItem>
             <StaggerItem>
-              <ServiceCard Art={PlaneArt} label="Air transportation" note="Planned" />
+              <ServiceCard Art={BoxesArt} label="Part-load pooling" note="Live now: 500 kg to 2.5 tonne" live />
             </StaggerItem>
           </Stagger>
           <p className="mt-4 text-center text-xs text-neutral-500">Road freight is the only service open today.</p>
