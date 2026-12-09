@@ -376,7 +376,48 @@ async function toApiError(res: Response): Promise<ApiError> {
 
 let legacyCleaned = false;
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+const NETWORK_ERROR = {
+  error_code: "NETWORK_ERROR",
+  message: "Could not reach the server. Check your connection and try again.",
+} as const;
+
+// A burst of 401s must trigger only one POST /auth/refresh.
+let refreshing: Promise<boolean> | null = null;
+
+/**
+ * POST /api/v1/auth/refresh (3A). Returns true when new tokens were stored. A rejected refresh token
+ * (401/403) ends the session; a missing endpoint (404/405) or a network error leaves it alone.
+ */
+function refreshSession(): Promise<boolean> {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    const refresh = typeof window === "undefined" ? null : window.localStorage.getItem(REFRESH_KEY);
+    if (!refresh) return false;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refresh }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as LoginResponse;
+        saveAuthSession(data.access_token, data.user ?? getStoredUser()!, data.refresh_token);
+        return true;
+      }
+      if (res.status === 401 || res.status === 403) clearAuthSession();
+      return false;
+    } catch {
+      return false;
+    } finally {
+      setTimeout(() => {
+        refreshing = null;
+      }, 0);
+    }
+  })();
+  return refreshing;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, retried = false): Promise<T> {
   if (!legacyCleaned) {
     legacyCleaned = true;
     clearLegacyMockKeys();
@@ -396,10 +437,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
   } catch {
     // Real network failure: show it, never substitute fake data.
-    throw new ApiError(0, {
-      error_code: "NETWORK_ERROR",
-      message: "Could not reach the server. Check your connection and try again.",
-    });
+    throw new ApiError(0, { ...NETWORK_ERROR });
+  }
+  if (res.status === 401 && token && !retried && !path.startsWith("/api/v1/auth/")) {
+    // Access token expired: rotate once and replay the request.
+    if (await refreshSession()) return request<T>(path, options, true);
   }
   if (!res.ok) throw await toApiError(res);
   return (await res.json()) as T;
@@ -431,6 +473,28 @@ export const api = {
     });
     saveAuthSession(res.access_token, res.user, res.refresh_token);
     return res;
+  },
+
+  /**
+   * POST /api/v1/auth/logout (3A): revoke the tokens server-side, then always clear the local session.
+   * Best effort: an offline or older backend must never block signing out.
+   */
+  async logout(): Promise<void> {
+    if (typeof window === "undefined") return;
+    // Capture the tokens, sign out locally first (so the UI can navigate at once), then revoke.
+    const access = getAccessToken();
+    const refresh = window.localStorage.getItem(REFRESH_KEY);
+    clearAuthSession();
+    if (!access) return;
+    try {
+      await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${access}` },
+        body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+      });
+    } catch {
+      /* ignore: the local sign-out already happened */
+    }
   },
 
   /**
