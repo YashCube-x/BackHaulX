@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { ContactShadows, Edges, Html, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Edges, OrbitControls, Text } from "@react-three/drei";
 import { useMemo, useState } from "react";
 import type { CompartmentId, CompartmentView } from "@/lib/loadPlanner";
 import { formatInr } from "@/lib/loadPlanner";
@@ -109,32 +109,23 @@ function Bay({
         </mesh>
       )}
 
-      <Html
-        center
-        position={[0, 0, d / 2 + 0.03]}
-        distanceFactor={7}
-        style={{ pointerEvents: "none" }}
-        zIndexRange={[10, 0]}
-      >
-        <div
-          className="flex items-center gap-1 whitespace-nowrap rounded-md bg-white px-1 py-0.5 font-mono text-[10px] leading-none shadow-[0_0_0_1px_rgba(17,17,17,0.22)]"
-          style={{
-            boxShadow: selected
-              ? `0 0 0 2px ${INK}`
-              : `0 0 0 1px ${full ? RED : "rgba(17,17,17,0.22)"}`,
-          }}
+      {/* Label drawn in WebGL (not <Html>) so unmounting never touches DOM portals */}
+      <group position={[0, 0, d / 2 + 0.03]}>
+        <mesh>
+          <planeGeometry args={[1.5, 0.34]} />
+          <meshBasicMaterial color={selected ? YELLOW : "#ffffff"} />
+        </mesh>
+        <Text
+          position={[0, 0, 0.01]}
+          fontSize={0.15}
+          color={full ? RED : selected ? INK : GREEN_TEXT}
+          anchorX="center"
+          anchorY="middle"
+          fontWeight="bold"
         >
-          <span
-            className="rounded px-1 py-0.5 font-bold"
-            style={{ background: selected ? YELLOW : INK, color: selected ? INK : YELLOW }}
-          >
-            {view.id}
-          </span>
-          <span className="font-bold" style={{ color: full ? RED : GREEN_TEXT }}>
-            {full ? "FULL" : formatInr(view.freeKg)}
-          </span>
-        </div>
-      </Html>
+          {`${view.id}  ${full ? "FULL" : formatInr(view.freeKg)}`}
+        </Text>
+      </group>
     </group>
   );
 }

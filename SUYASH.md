@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — Fix: #19 TruckLoad3D unmount crash, #20 driver instant-nav errors (Modules 5, 9)
+- What Changed: `frontend/src/components/truck/TruckLoad3D.tsx` (bay labels now WebGL `<Text>` instead of drei `<Html>`); `frontend/src/app/driver/**/page.tsx` split into server wrapper (`export const instant = false`) + `PageClient.tsx`; `driver/layout.tsx` also `instant = false`
+- Contract Impact: None
+- Action needed: None
+
 ### [2026-12-09] — Fix: live-mode gaps found by QA (Modules 5, 8, 9)
 - What Changed: `frontend/src/lib/api.ts` (live login/register now save the session; `uploadFile` -> POST /uploads; `acceptTrip(id, ids?)` sends `consignment_ids`; `getLedger`; `trip_id` + stop fields in types); `driver/kyc` and `driver/trip` pages (real uploads, real pickup/drop from the consignment instead of DEMO_STOPS); `DriverContext.tsx` (partial accept, stop GPS once all loads are delivered); `useLiveTrack.ts` (WebSocket from the snapshot's `trip_id`); `driver/page.tsx`, `driver/profile`, `driver/earnings` (name and KYC from the session, live ledger with loading/empty/error); new `lib/useSessionUser.ts`, `components/driver/KycBadge.tsx`; `PwaRegister.tsx` + `public/sw.js` (dev unregisters old workers and clears `bhx-*` caches, failed fetches no longer throw, cache `bhx-v2`).
 - Contract Impact: None. Uses POST /api/v1/uploads (A2), `trip_id` on track, `consignment_ids` on accept, GET /api/v1/payments/ledger, all already in the backend on main.

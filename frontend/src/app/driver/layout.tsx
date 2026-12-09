@@ -8,6 +8,10 @@ export const metadata: Metadata = {
   description: "Broadcast your empty return trip, plan truck load and get paid.",
 };
 
+// RoleGate renders a client-side "Checking sign-in…" placeholder until localStorage is
+// read, so the pages below are intentionally not part of the prerendered shell.
+export const instant = false;
+
 const DRIVER_ONLY: UserRole[] = ["DRIVER"];
 
 export default function DriverLayout({ children }: { children: React.ReactNode }) {
