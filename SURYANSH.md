@@ -6,12 +6,31 @@
 ---
 
 ## Current Status
-- **Active Phase:** Phase 1–3 Backend (Modules 1, 2, 3, 4, 7, 10, 11, 12 + Uploads) & Module 10 Ops Control Tower UI (`/admin`) implemented & verified (`25 passed` in `pytest`, `eslint` + `npm run build` clean) on `suryansh/m2-m4-consignments`
-- **Next Up:** Merge Suryansh's PR into `main`, then coordinate with Monika on `infra/docker-compose.yml` + `e2e/` + `/hub` + `/invoice`.
+- **Active Phase:** Phase 3 Live Browser Verification & Control Tower Completion on `suryansh/live-postgis-lock-fix` (`0` page/console errors in Chromium E2E)
+- **Next Up:** Suyash to fix live-mode `saveAuthSession` in `frontend/src/lib/api.ts` + wire uploads/`trip_id`/`consignment_ids`; Monika to add `infra/docker-compose.yml`, `/hub`, `/invoice`, and `e2e/`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-09] — Phase 3: Ops Control Tower Enhancements, `.env` `CORS_ORIGINS` Fix & Live Chromium E2E
+- **What Changed:**
+  - `backend/app/core/config.py`: Added `NoDecode` on `cors_origins` so comma-separated `CORS_ORIGINS` in `backend/.env` parses cleanly without JSON decode errors (`25 passed` in `pytest`).
+  - `frontend/src/app/admin/page.tsx`, `frontend/src/app/admin/AdminMap.tsx`: Enhanced Module 10 Ops Control Tower with KYC status filter tabs (`ALL`/`PENDING`/`VERIFIED`/`REJECTED`), KYC document links, consignment status filter, multi-trip reassignment selector, staff account provisioning (`POST /api/v1/admin/users`), and `AdminControlTowerContent` inside `RoleGate` so unauthenticated visits never emit `401` fetches (`eslint` + `npm run build` passed).
+  - Verified live Chromium Playwright E2E against `127.0.0.1:3000` + `127.0.0.1:8000` + PostGIS + Redis (`0` page errors, `0` console errors).
+- **Contract Impact:** None.
+- **Action needed:**
+  - **Suyash:** Critical live-mode bug found during Chromium testing in `frontend/src/lib/api.ts`: `api.login()` and `api.register()` only call `saveAuthSession(...)` inside `mockHandler`, so live mode (`NEXT_PUBLIC_USE_MOCK_API=false`) never persists JWT/user to `localStorage` and `RoleGate` redirects back to `/login`. Also wire `POST /api/v1/uploads` in `driver/kyc/page.tsx` + `driver/trip/page.tsx` (removing the 501/error blocks), pass `consignment_ids` in `api.acceptTrip` + `DriverContext.tsx`, add `trip_id` to `ConsignmentTrackResponse` + `track/[id]/page.tsx`, replace `DEMO_STOPS` with API coordinates, and wire `driver/earnings/page.tsx` to `/api/v1/payments/ledger`.
+  - **Monika:** Add `infra/docker-compose.yml`, `.github/workflows/`, `/hub`, `/invoice` (consuming `GET /api/v1/payments/consignments/{id}/invoice`), and `e2e/` Playwright suite.
+
+### [2026-12-09] — Phase 2: Live PostGIS + Redis Verification & Concurrent `FOR UPDATE` Fix
+- **What Changed:**
+  - `backend/app/api/v1/trips.py`: Fixed `MissingGreenlet` 500 on live PostgreSQL concurrent `POST /api/v1/trips/{trip_id}/accept` by capturing `locked_id = c.id` before `await db.rollback()`.
+  - Verified live `postgis/postgis:16-3.4` (`ST_Buffer`/`ST_Contains`, 3 `GIST` indexes confirmed via `EXPLAIN`, real `SELECT ... FOR UPDATE` 200 vs 409 lock), live `redis:7-alpine` (`GEOADD`/`GEOPOS` + PubSub), live Uvicorn (`127.0.0.1:8000`) full E2E API + WebSocket journeys, and Next.js (`127.0.0.1:3000`) serving all routes `200 OK`; `pytest` (`25 passed`).
+- **Contract Impact:** None (bugfix only).
+- **Action needed:**
+  - **Suyash:** Wire the remaining live client calls in your owned `frontend/` files: (1) `POST /api/v1/uploads` in `driver/kyc/page.tsx` (`KYC_DOC`) and `driver/trip/page.tsx` (`POD_PHOTO`) removing the 501/error stubs; (2) pass `{ consignment_ids }` in `api.acceptTrip` and remove the partial-accept block in `DriverContext.tsx`; (3) add `trip_id` to `ConsignmentTrackResponse` in `lib/api.ts` and read `t.snapshot?.trip_id` in `app/(site)/track/[id]/page.tsx`; (4) replace `DEMO_STOPS[id]` in `driver/trip/page.tsx` with pickup/dropoff coords from `GET /api/v1/consignments/my` / `/trips/match`; (5) wire driver earnings to `/api/v1/payments/ledger`.
+  - **Monika:** Add `infra/docker-compose.yml` (`postgis/postgis:16-3.4` on `5432`, `redis:7-alpine` on `6379`, `backend/Dockerfile` on `8000`, `frontend` on `3000`), build `/hub` (`POST /api/v1/hub/scans`), Invoice PDF UI (`GET /api/v1/payments/consignments/{id}/invoice`), and `e2e/` Playwright browser tests.
 
 ### [2026-12-09] — Modules 2, 3, 4, 7, 10, 11, 12: Complete Backend Engine, Real-Time Tracking & Ledger
 - **What Changed:**

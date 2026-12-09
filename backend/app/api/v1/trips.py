@@ -260,12 +260,13 @@ async def accept_trip(
             or c.assigned_trip_id is not None
             or c.status not in {ConsignmentStatus.CREATED, ConsignmentStatus.CORRIDOR_MATCHED}
         ):
+            locked_id = c.id
             await db.rollback()
             raise AppError(
                 409,
                 "CONSIGNMENT_ALREADY_LOCKED",
                 "This consignment was accepted by another driver.",
-                {"consignment_id": c.id},
+                {"consignment_id": locked_id},
             )
 
     total_weight = sum(c.weight_kg for c in consignments)
