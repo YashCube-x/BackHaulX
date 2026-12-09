@@ -25,12 +25,84 @@ import {
 } from "@/lib/api";
 import { CITY_HUBS } from "@/lib/corridors";
 import { StatusBadge } from "@/components/StatusBadge";
+import { formatDistance, haversineM } from "@/lib/geo";
 
 function toLocalDatetimeInputValue(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
     date.getDate()
   )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** "Agra (Sikandra Industrial Area)" -> { city: "Agra", detail: "Sikandra Industrial Area" } */
+function splitPlace(raw: string | undefined): { city: string; detail: string } | null {
+  if (!raw) return null;
+  const m = raw.match(/^(.*?)\s*\((.*)\)\s*$/);
+  if (m) return { city: m[1].trim(), detail: m[2].trim() };
+  return { city: raw.trim(), detail: "" };
+}
+
+/** Pickup / drop for a load. Real API gives pickup_name + dropoff_name; demo titles end in "(A -> B)". */
+function routeOf(item: ConsignmentSummary) {
+  let from = item.pickup_name;
+  let to = item.dropoff_name;
+  if (!from || !to) {
+    const m = item.title.match(/\(([^()]+?)\s*(?:->|→)\s*([^()]+?)\)\s*$/);
+    if (m) {
+      from = from ?? m[1];
+      to = to ?? m[2];
+    }
+  }
+  const a = splitPlace(from);
+  const b = splitPlace(to);
+  if (!a || !b) return null;
+  const km =
+    item.pickup_lat != null && item.pickup_lon != null && item.dropoff_lat != null && item.dropoff_lon != null
+      ? formatDistance(
+          haversineM(
+            { lat: item.pickup_lat, lon: item.pickup_lon },
+            { lat: item.dropoff_lat, lon: item.dropoff_lon }
+          )
+        )
+      : null;
+  return { from: a, to: b, km };
+}
+
+function RouteRow({ item }: { item: ConsignmentSummary }) {
+  const r = routeOf(item);
+  if (!r) return null;
+  return (
+    <div className="mt-3 rounded-[5px] border border-[#E2E8F0] bg-white px-3 py-2.5" aria-label="Pickup and drop location">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-[#111111] bg-white" />
+            Pickup
+          </div>
+          <p className="mt-0.5 truncate text-sm font-extrabold text-[#111111]">{r.from.city}</p>
+          {r.from.detail && <p className="truncate text-[11px] text-slate-500">{r.from.detail}</p>}
+        </div>
+
+        <div className="flex min-w-14 flex-col items-center sm:min-w-24" title="Straight-line distance">
+          <div className="flex w-full items-center">
+            <span className="h-px flex-1 border-t border-dashed border-slate-400" />
+            <Truck className="mx-1 h-3.5 w-3.5 shrink-0 text-[#111111]" />
+            <span className="h-px flex-1 border-t border-dashed border-slate-400" />
+          </div>
+          {r.km && <span className="mt-0.5 font-mono text-[10px] font-bold text-slate-500">≈ {r.km}</span>}
+        </div>
+
+        <div className="min-w-0 text-right">
+          <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+            Drop
+            <MapPin className="h-3.5 w-3.5 shrink-0 fill-[#F5C400] text-[#111111]" />
+          </div>
+          <p className="mt-0.5 truncate text-sm font-extrabold text-[#111111]">{r.to.city}</p>
+          {r.to.detail && <p className="truncate text-[11px] text-slate-500">{r.to.detail}</p>}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ShipperPortalClient() {
@@ -524,7 +596,7 @@ export function ShipperPortalClient() {
         {/* Right: Active Bookings + OTPs */}
         <section className="lg:col-span-7">
           <Reveal delay={0.2}>
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm">
+          <div className="rounded-[5px] border border-[#E2E8F0] bg-white p-6 ">
             <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-base font-extrabold text-[#111111]">
@@ -533,13 +605,13 @@ export function ShipperPortalClient() {
                 <p className="text-xs text-slate-500">Pickup OTP at loading. Delivery OTP after inspection.</p>
               </div>
 
-              <div className="inline-flex rounded-full border border-[#E2E8F0] bg-[#FAFAF7] p-1">
+              <div className="inline-flex rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] p-1">
                 {(["ALL", "ACTIVE", "DELIVERED"] as const).map((tab) => (
                   <button
                     key={tab}
                     type="button"
                     onClick={() => setFilterTab(tab)}
-                    className={`relative rounded-full px-3.5 py-1 text-xs font-bold transition-colors ${
+                    className={`relative rounded-[5px] px-3.5 py-1 text-xs font-bold transition-colors ${
                       filterTab === tab ? "text-white" : "text-slate-600 hover:text-[#111111]"
                     }`}
                   >
@@ -547,7 +619,7 @@ export function ShipperPortalClient() {
                       <motion.span
                         layoutId="shipper-tab"
                         transition={{ type: "spring", visualDuration: 0.35, bounce: 0.2 }}
-                        className="absolute inset-0 rounded-full bg-[#111111]"
+                        className="absolute inset-0 rounded-[5px] bg-[#111111]"
                       />
                     )}
                     <span className="relative">
@@ -567,12 +639,12 @@ export function ShipperPortalClient() {
                 {[1, 2, 3].map((n) => (
                   <div
                     key={n}
-                    className="h-28 animate-pulse rounded-2xl border border-[#E2E8F0] bg-[#FAFAF7]"
+                    className="h-28 animate-pulse rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7]"
                   />
                 ))}
               </div>
             ) : filteredConsignments.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 py-12 text-center">
+              <div className="rounded-[5px] border border-dashed border-slate-300 py-12 text-center">
                 <Package className="mx-auto h-8 w-8 text-slate-400" />
                 <p className="mt-2 text-sm font-bold text-[#111111]">
                   No consignments in this view
@@ -592,8 +664,8 @@ export function ShipperPortalClient() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.97 }}
                     transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1], delay: Math.min(i, 6) * 0.05 }}
-                    whileHover={{ y: -2, boxShadow: "0 10px 24px -14px rgba(17,17,17,0.3)" }}
-                    className="rounded-2xl border border-[#E2E8F0] bg-[#FAFAF7] p-4 transition-colors hover:border-slate-300"
+                    whileHover={{ y: -1 }}
+                    className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] p-4 transition-colors hover:border-slate-300"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
@@ -603,7 +675,7 @@ export function ShipperPortalClient() {
                           </span>
                           <StatusBadge status={item.status} />
                           {item.assigned_trip_id && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF6CC] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#111111]">
+                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#FFF6CC] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#111111]">
                               <Truck className="h-3 w-3" />
                               Trip #{item.assigned_trip_id}
                             </span>
@@ -615,7 +687,7 @@ export function ShipperPortalClient() {
                         {item.status !== "CREATED" && item.status !== "CANCELLED" && (
                           <Link
                             href={`/track/${item.id}${item.assigned_trip_id ? `?trip=${item.assigned_trip_id}` : ""}`}
-                            className="mt-2 inline-flex min-h-9 items-center gap-1 rounded-lg bg-[#111111] px-3 text-xs font-bold text-[#F5C400]"
+                            className="mt-2 inline-flex min-h-9 items-center gap-1 rounded-[5px] bg-[#111111] px-3 text-xs font-bold text-[#F5C400]"
                           >
                             <MapPin className="h-3.5 w-3.5" /> Track live
                           </Link>
@@ -632,9 +704,11 @@ export function ShipperPortalClient() {
                       </div>
                     </div>
 
+                    <RouteRow item={item} />
+
                     {/* OTP Strip */}
                     <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#E2E8F0] pt-3">
-                      <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-white px-3 py-2">
+                      <div className="flex items-center justify-between rounded-[5px] border border-[#E2E8F0] bg-white px-3 py-2">
                         <div>
                           <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
                             <KeyRound className="h-3 w-3 text-amber-500" />
@@ -652,7 +726,7 @@ export function ShipperPortalClient() {
                               item.pickup_otp
                             )
                           }
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#111111]"
+                          className="rounded-[5px] p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#111111]"
                           title="Copy Pickup OTP"
                         >
                           {copiedOtp === `p-${item.id}` ? (
@@ -663,7 +737,7 @@ export function ShipperPortalClient() {
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-white px-3 py-2">
+                      <div className="flex items-center justify-between rounded-[5px] border border-[#E2E8F0] bg-white px-3 py-2">
                         <div>
                           <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
                             <KeyRound className="h-3 w-3 text-[#10B981]" />
@@ -681,7 +755,7 @@ export function ShipperPortalClient() {
                               item.delivery_otp
                             )
                           }
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#111111]"
+                          className="rounded-[5px] p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#111111]"
                           title="Copy Delivery OTP"
                         >
                           {copiedOtp === `d-${item.id}` ? (

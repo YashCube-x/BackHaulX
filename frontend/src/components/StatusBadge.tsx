@@ -42,7 +42,7 @@ export function StatusBadge({ status }: { status: ConsignmentStatus }) {
   const style = STATUS_STYLES[status] ?? STATUS_STYLES.CREATED;
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.classes}`}
+      className={`inline-flex items-center rounded-[5px] border px-2.5 py-0.5 text-xs font-semibold ${style.classes}`}
     >
       {style.label}
     </span>
