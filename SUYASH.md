@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Auth: adopt /auth/refresh + /auth/logout (Refs #32)
+- What Changed: frontend/src/lib/api.ts (single-flight refresh on 401, api.logout), components/Navbar.tsx, app/driver/profile/PageClient.tsx
+- Contract Impact: Uses /auth/refresh and /auth/logout per API_CONTRACTS.md; 404/405 treated as unavailable
+- Action needed: Suryansh: merge backend for /auth/me, /auth/refresh, /auth/logout
+
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).
 - Contract Impact: Additive auth endpoints (`GET /auth/me` matches `api.getMe()` from PR #33); `GET /uploads/...` requires Bearer auth or signed URL.

@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Truck, Menu, X, LogOut } from "lucide-react";
 import {
+  api,
   AuthUser,
-  clearAuthSession,
   getStoredUser,
 } from "@/lib/api";
 import { homeFor } from "@/lib/roles";
@@ -37,7 +37,7 @@ export function Navbar() {
   }, []);
 
   const handleLogout = () => {
-    clearAuthSession();
+    void api.logout();
     setUser(null);
     router.push("/login");
   };

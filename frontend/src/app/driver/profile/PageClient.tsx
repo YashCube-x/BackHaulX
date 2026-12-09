@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Rise, Stack, Switch } from "@/components/driver/ui";
 import { useEffect, useState } from "react";
 import { Download, LogOut } from "lucide-react";
-import { clearAuthSession } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useSessionUser } from "@/lib/useSessionUser";
 import { useDriver } from "@/components/driver/DriverContext";
 
@@ -60,7 +60,7 @@ export default function ProfilePage() {
 
       <Link
         href="/login"
-        onClick={() => clearAuthSession()}
+        onClick={() => void api.logout()}
         className="flex h-12 items-center justify-center gap-2 rounded-lg border border-[#111111] text-sm font-bold"
       >
         <LogOut className="h-4 w-4" /> Log out
