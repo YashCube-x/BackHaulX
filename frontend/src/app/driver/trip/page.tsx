@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { CheckCircle2, Copy, Crosshair, MapPin, Navigation, PackageCheck, Radio, Truck } from "lucide-react";
 import { useDriver } from "@/components/driver/DriverContext";
 import { OtpSheet } from "@/components/driver/OtpSheet";
-import { ApiError, isMockMode } from "@/lib/api";
+import { ApiError, ConsignmentSummary, api, isMockMode } from "@/lib/api";
 import { DEMO_DELIVERY_OTP, DEMO_PICKUP_OTP, DEMO_STOPS } from "@/lib/driverMock";
 import { formatDistance, haversineM } from "@/lib/geo";
 import { formatInr } from "@/lib/loadPlanner";
@@ -40,7 +40,16 @@ export default function ActiveTripPage() {
     );
   }
 
-  const stop = (id: number) => DEMO_STOPS[id];
+  // Real pickup/drop come from the consignment (3B); demo data falls back to DEMO_STOPS.
+  const stop = (c: ConsignmentSummary) => {
+    if (c.pickup_lat != null && c.pickup_lon != null && c.dropoff_lat != null && c.dropoff_lon != null) {
+      return {
+        pickup: { name: c.pickup_name ?? "Pickup", lat: c.pickup_lat, lon: c.pickup_lon },
+        drop: { name: c.dropoff_name ?? "Drop", lat: c.dropoff_lat, lon: c.dropoff_lon },
+      };
+    }
+    return DEMO_STOPS[c.id];
+  };
   const distanceTo = (p?: { lat: number; lon: number }) =>
     d.fix && p ? haversineM({ lat: d.fix.lat, lon: d.fix.lon }, p) : null;
 
@@ -65,12 +74,10 @@ export default function ActiveTripPage() {
 
   const submitDelivery = async (id: number, otp: string, photo: File | null) => {
     if (!photo) throw new Error("Add a delivery photo.");
-    if (!demo) {
-      // The contract wants `pod_photo_url` but defines no upload endpoint yet.
-      throw new Error("Photo upload is not available on the server yet. Ask the team to add it to the API contract.");
-    }
     try {
-      await d.verifyDelivery(id, otp, URL.createObjectURL(photo));
+      // Upload the photo (A2), then send its url as `pod_photo_url`.
+      const { url } = await api.uploadFile(photo, "POD_PHOTO");
+      await d.verifyDelivery(id, otp, url);
       setSheet(null);
     } catch (e) {
       throw new Error(e instanceof ApiError || e instanceof Error ? e.message : "Verification failed.");
@@ -153,7 +160,7 @@ export default function ActiveTripPage() {
       <section className="space-y-3" aria-label="Loads on this trip">
         {loads.map((c) => {
           const st = d.progress[c.id];
-          const s = stop(c.id);
+          const s = stop(c);
           const picked = st === "PICKED_UP" || st === "IN_TRANSIT" || st === "DELIVERED";
           const done = st === "DELIVERED";
           const target = picked ? s?.drop : s?.pickup;

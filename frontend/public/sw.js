@@ -2,7 +2,7 @@
  * - Precaches the driver shell so it opens with no signal on a highway.
  * - Never caches API calls (/api/*) or anything non-GET: freight state must be live.
  */
-const VERSION = "bhx-v1";
+const VERSION = "bhx-v2";
 const SHELL = ["/driver", "/driver/trips", "/driver/earnings", "/driver/profile", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
@@ -39,7 +39,7 @@ self.addEventListener("fetch", (event) => {
           caches.open(VERSION).then((c) => c.put(req, copy));
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("/driver")))
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("/driver")).then((hit) => hit || Response.error()))
     );
     return;
   }
@@ -50,11 +50,13 @@ self.addEventListener("fetch", (event) => {
       caches.match(req).then(
         (hit) =>
           hit ||
-          fetch(req).then((res) => {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(req, copy));
-            return res;
-          })
+          fetch(req)
+            .then((res) => {
+              const copy = res.clone();
+              caches.open(VERSION).then((c) => c.put(req, copy));
+              return res;
+            })
+            .catch(() => Response.error())
       )
     );
   }

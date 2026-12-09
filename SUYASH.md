@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — Fix: live-mode gaps found by QA (Modules 5, 8, 9)
+- What Changed: `frontend/src/lib/api.ts` (live login/register now save the session; `uploadFile` -> POST /uploads; `acceptTrip(id, ids?)` sends `consignment_ids`; `getLedger`; `trip_id` + stop fields in types); `driver/kyc` and `driver/trip` pages (real uploads, real pickup/drop from the consignment instead of DEMO_STOPS); `DriverContext.tsx` (partial accept, stop GPS once all loads are delivered); `useLiveTrack.ts` (WebSocket from the snapshot's `trip_id`); `driver/page.tsx`, `driver/profile`, `driver/earnings` (name and KYC from the session, live ledger with loading/empty/error); new `lib/useSessionUser.ts`, `components/driver/KycBadge.tsx`; `PwaRegister.tsx` + `public/sw.js` (dev unregisters old workers and clears `bhx-*` caches, failed fetches no longer throw, cache `bhx-v2`).
+- Contract Impact: None. Uses POST /api/v1/uploads (A2), `trip_id` on track, `consignment_ids` on accept, GET /api/v1/payments/ledger, all already in the backend on main.
+- Action needed: Suryansh: none. Monika: add e2e for live login, KYC upload, partial accept and /track without ?trip. Note: seed/dev DB used SQLite, so PostGIS paths are still untested end to end.
+
 ### [2026-12-09] — UI: landing closer to reference (Module 5)
 - What Changed: `frontend/src/app/(site)/page.tsx` (box icon in hero, promo banner now brand-yellow with two linked inset images and a round ship image), `components/landing/{Ribbon,Art}.tsx` (yellow ribbon with ink text, `BoxIcon`, `ShipArt` slice fit).
 - Contract Impact: None.

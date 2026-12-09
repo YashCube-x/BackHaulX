@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, Check, ChevronRight, Loader2, MapPin, Navigation, TriangleAlert } from "lucide-react";
+import { ArrowRight, ChevronRight, Loader2, MapPin, Navigation, TriangleAlert } from "lucide-react";
 import { useDriver } from "@/components/driver/DriverContext";
+import { KycBadge } from "@/components/driver/KycBadge";
+import { useSessionUser } from "@/lib/useSessionUser";
 import { AnimatePresence, Bar, MotionButton, Pop, Rise, Stack, Switch, press } from "@/components/driver/ui";
 import { CountUp } from "@/components/motion/primitives";
 import { CITY_HUBS } from "@/lib/corridors";
@@ -21,6 +23,8 @@ const field =
 
 export default function DriverHome() {
   const d = useDriver();
+  const user = useSessionUser();
+  const firstName = user?.name?.trim().split(/\s+/)[0] || "driver";
   const [origin, setOrigin] = useState("Agra");
   const [destination, setDestination] = useState("Kanpur");
   const [capacity, setCapacity] = useState(3800);
@@ -35,11 +39,9 @@ export default function DriverHome() {
   return (
     <Stack className="space-y-5">
       <Rise>
-        <h1 className="font-display text-2xl font-extrabold">Namaste, Rajesh</h1>
+        <h1 className="font-display text-2xl font-extrabold">Namaste, {firstName}</h1>
         <div className="mt-2 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#16A34A]/40 bg-[#16A34A]/10 px-2.5 py-1 text-xs font-semibold text-[#15803D]">
-            <Check className="h-3.5 w-3.5" strokeWidth={3} /> KYC verified
-          </span>
+          <KycBadge status={user?.kyc_status ?? "PENDING"} />
           <div className="flex min-h-12 items-center gap-3 text-sm font-semibold">
             {d.online ? "Online" : "Offline"}
             <Switch checked={d.online} onChange={d.setOnline} label="Online for new loads" />

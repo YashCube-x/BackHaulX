@@ -143,17 +143,52 @@ export interface ConsignmentSummary {
   pickup_otp: string;
   delivery_otp: string;
   assigned_trip_id: number | null;
+  // Stop details (API_CONTRACTS.md 3B). Optional: demo data does not carry them.
+  pickup_name?: string;
+  pickup_lat?: number;
+  pickup_lon?: number;
+  dropoff_name?: string;
+  dropoff_lat?: number;
+  dropoff_lon?: number;
 }
 
 export interface ConsignmentTrackResponse {
   id: number;
   status: ConsignmentStatus;
+  /** Present once a trip is assigned; lets /track/[id] open the WebSocket by itself. */
+  trip_id?: number | null;
   driver_name: string | null;
   vehicle_reg: string | null;
   eta_minutes: number | null;
   last_lat: number | null;
   last_lon: number | null;
   route_polyline: string | null;
+}
+
+// --- A2. Uploads and payments ledger ---
+
+export type UploadPurpose = "KYC_DOC" | "POD_PHOTO";
+
+export interface UploadResponse {
+  url: string;
+}
+
+export type LedgerEventType =
+  | "SHIPPER_ESCROW_LOCK"
+  | "DRIVER_ADVANCE_60"
+  | "DRIVER_SETTLEMENT_40"
+  | "REFUND";
+
+export interface LedgerEntry {
+  id: number;
+  consignment_id: number | null;
+  trip_id: number | null;
+  user_id: number | null;
+  event_type: LedgerEventType;
+  amount_inr: number;
+  gateway_ref: string | null;
+  status: string;
+  created_at: string;
 }
 
 // --- C. Driver Trip Matching & Execution ---
@@ -417,6 +452,22 @@ function computeMockQuote(req: QuoteRequest): QuoteResponse {
 
 // --- Core Fetch Wrapper with Optional Offline Mock Fallback ---
 
+async function toApiError(res: Response): Promise<ApiError> {
+  let errPayload: ApiErrorPayload = {
+    error_code: `HTTP_${res.status}`,
+    message: res.statusText || "Request failed",
+  };
+  try {
+    const parsed = (await res.json()) as Partial<ApiErrorPayload>;
+    if (parsed.error_code && parsed.message) {
+      errPayload = { error_code: parsed.error_code, message: parsed.message, details: parsed.details };
+    }
+  } catch {
+    // Keep default HTTP error payload
+  }
+  return new ApiError(res.status, errPayload);
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -442,25 +493,7 @@ async function request<T>(
       headers,
     });
 
-    if (!res.ok) {
-      let errPayload: ApiErrorPayload = {
-        error_code: `HTTP_${res.status}`,
-        message: res.statusText || "Request failed",
-      };
-      try {
-        const parsed = (await res.json()) as Partial<ApiErrorPayload>;
-        if (parsed.error_code && parsed.message) {
-          errPayload = {
-            error_code: parsed.error_code,
-            message: parsed.message,
-            details: parsed.details,
-          };
-        }
-      } catch {
-        // Keep default HTTP error payload
-      }
-      throw new ApiError(res.status, errPayload);
-    }
+    if (!res.ok) throw await toApiError(res);
 
     return (await res.json()) as T;
   } catch (err) {
@@ -482,7 +515,7 @@ async function request<T>(
 export const api = {
   // Auth
   async register(body: RegisterRequest): Promise<RegisterResponse> {
-    return request<RegisterResponse>(
+    const res = await request<RegisterResponse>(
       "/api/v1/auth/register",
       {
         method: "POST",
@@ -505,11 +538,22 @@ export const api = {
         };
       }
     );
+    // Live mode: the mock handler did not run, so store the session here.
+    if (getAccessToken() !== res.access_token) {
+      saveAuthSession(res.access_token, {
+        id: res.user_id,
+        name: body.name,
+        phone: body.phone,
+        email: body.email,
+        role: res.role,
+      });
+    }
+    return res;
   },
 
   /** `mockRole` is used only in demo mode; the live API decides the role itself. */
   async login(body: LoginRequest, mockRole: UserRole = "SELLER"): Promise<LoginResponse> {
-    return request<LoginResponse>(
+    const res = await request<LoginResponse>(
       "/api/v1/auth/login",
       {
         method: "POST",
@@ -532,6 +576,7 @@ export const api = {
             ? "+91 9876543210"
             : body.phone_or_email,
           role: mockRole,
+          kyc_status: mockRole === "DRIVER" ? "VERIFIED" : undefined,
         };
         const res: LoginResponse = {
           access_token: `mock_jwt_${mockRole.toLowerCase()}_12`,
@@ -542,6 +587,31 @@ export const api = {
         return res;
       }
     );
+    // Live mode: persist the JWT and user so RoleGate and reloads keep working.
+    if (getAccessToken() !== res.access_token) {
+      saveAuthSession(res.access_token, res.user, res.refresh_token);
+    }
+    return res;
+  },
+
+  /** POST /api/v1/uploads (A2). Returns the url to send as doc_url / pod_photo_url. */
+  async uploadFile(file: File, purpose: UploadPurpose): Promise<UploadResponse> {
+    if (isMockMode()) {
+      await new Promise((r) => setTimeout(r, 220));
+      return { url: URL.createObjectURL(file) };
+    }
+    const form = new FormData();
+    form.append("purpose", purpose);
+    form.append("file", file);
+    const token = getAccessToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/uploads`, {
+      method: "POST",
+      // No Content-Type: the browser sets the multipart boundary itself.
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+    });
+    if (!res.ok) throw await toApiError(res);
+    return (await res.json()) as UploadResponse;
   },
 
   async submitDriverKyc(body: DriverKycRequest): Promise<DriverKycResponse> {
@@ -681,10 +751,14 @@ export const api = {
     );
   },
 
-  async acceptTrip(tripId: number): Promise<TripAcceptResponse> {
+  /** Pass `consignmentIds` to accept only part of the bundle (3C); omit to accept all. */
+  async acceptTrip(tripId: number, consignmentIds?: number[]): Promise<TripAcceptResponse> {
     return request<TripAcceptResponse>(
       `/api/v1/trips/${tripId}/accept`,
-      { method: "POST" },
+      {
+        method: "POST",
+        ...(consignmentIds ? { body: JSON.stringify({ consignment_ids: consignmentIds }) } : {}),
+      },
       () => ({
         trip_id: tripId,
         status: "ASSIGNED" as const,
@@ -693,6 +767,11 @@ export const api = {
           "https://www.google.com/maps/dir/?api=1&origin=Agra&destination=Kanpur",
       })
     );
+  },
+
+  /** GET /api/v1/payments/ledger: the signed-in user's escrow/payout entries. */
+  async getLedger(): Promise<LedgerEntry[]> {
+    return request<LedgerEntry[]>("/api/v1/payments/ledger", { method: "GET" }, () => []);
   },
 
   async declineTrip(tripId: number): Promise<TripDeclineResponse> {

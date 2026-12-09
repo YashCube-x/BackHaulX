@@ -33,7 +33,8 @@ const DONE: ConsignmentStatus[] = ["DELIVERED", "SETTLED", "CANCELLED"];
 
 /**
  * Live tracking: snapshot over REST, then WebSocket `/ws/track/{trip_id}` with
- * exponential backoff. Without a trip id the REST snapshot is polled every 10s.
+ * exponential backoff. The trip id comes from `?trip=` or the snapshot's `trip_id`;
+ * until one exists the REST snapshot is polled every 10s.
  * In demo mode the truck is simulated along NH-19.
  */
 export function useLiveTrack(consignmentId: number, tripId: number | null): LiveTrack {
@@ -50,6 +51,8 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
     let timer: ReturnType<typeof setTimeout> | undefined;
     let poll: ReturnType<typeof setInterval> | undefined;
     let sim: ReturnType<typeof setInterval> | undefined;
+    // Trip id from the URL (?trip=) wins; otherwise take it from the track snapshot (3B).
+    let wsTrip: number | null = tripId;
 
     const apply = (p: Partial<LiveTrack>) =>
       setS((prev) => {
@@ -89,9 +92,9 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
     };
 
     const openWs = () => {
-      if (stopped.current || tripId == null) return;
+      if (stopped.current || wsTrip == null) return;
       try {
-        ws = new WebSocket(`${WS_BASE}/ws/track/${tripId}`);
+        ws = new WebSocket(`${WS_BASE}/ws/track/${wsTrip}`);
       } catch {
         return;
       }
@@ -119,13 +122,21 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
         const r = await api.trackConsignment(consignmentId);
         if (stopped.current) return;
         if (isMockMode()) return startDemo(r);
-        apply({ ...fromSnapshot(r), link: tripId != null ? "connecting" : "polling" });
+        wsTrip = tripId ?? r.trip_id ?? null;
+        apply({ ...fromSnapshot(r), link: wsTrip != null ? "connecting" : "polling" });
         if (DONE.includes(r.status)) return apply({ link: "ended" });
         openWs();
-        // REST poll is the safety net for missed frames and for no-trip-id links.
+        // REST poll is the safety net for missed frames, and picks up a trip assigned later.
         poll = setInterval(async () => {
-          try { apply(fromSnapshot(await api.trackConsignment(consignmentId))); } catch { /* keep last */ }
-        }, tripId != null ? 30000 : 10000);
+          try {
+            const next = await api.trackConsignment(consignmentId);
+            apply(fromSnapshot(next));
+            if (wsTrip == null && next.trip_id != null) {
+              wsTrip = next.trip_id;
+              openWs();
+            }
+          } catch { /* keep last */ }
+        }, 10000);
       } catch (e) {
         if (!stopped.current) apply({ link: "error", error: e instanceof Error ? e.message : "Could not load tracking." });
       }

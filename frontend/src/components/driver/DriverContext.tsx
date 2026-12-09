@@ -102,7 +102,10 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     if (!isMockMode()) queueMicrotask(() => setGpsMode("LIVE"));
   }, []);
 
-  const gps = useGpsTelemetry(tripId, streaming && phase === "ACCEPTED", gpsMode);
+  // Once every accepted load is delivered the trip is closed server-side (location posts would 400).
+  const tripDone = acceptedIds.length > 0 && acceptedIds.every((id) => progress[id] === "DELIVERED");
+  const sharing = streaming && !tripDone;
+  const gps = useGpsTelemetry(tripId, sharing && phase === "ACCEPTED", gpsMode);
 
   const broadcast = useCallback(async (form: BroadcastForm) => {
     setError(null);
@@ -136,16 +139,14 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   const confirm = useCallback(async () => {
     if (tripId == null) return;
     setError(null);
-    const all = matched.length > 0 && selectedIds.length === matched.length;
-    if (!all && !isMockMode()) {
-      // API_CONTRACTS.md has no partial accept: a bundle is accepted whole.
-      setError(
-        "Partial pickup is not supported by the backend yet. Select every load or decline the bundle."
-      );
+    if (selectedIds.length === 0) {
+      setError("Select at least one load, or decline the bundle.");
       return;
     }
+    // Send ids only for a partial pick (3C); omitting them accepts the whole bundle.
+    const partial = selectedIds.length < matched.length;
     try {
-      const res = await api.acceptTrip(tripId);
+      const res = await api.acceptTrip(tripId, partial ? selectedIds : undefined);
       setMapsUrl(res.google_maps_url);
       setAdvanceAmount(res.advance_amount);
       setAcceptedIds(selectedIds);
@@ -235,7 +236,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       acceptedIds,
       progress,
       settlement,
-      streaming,
+      streaming: sharing,
       gpsMode,
       fix: gps.fix,
       lastSentAt: gps.lastSentAt,
@@ -256,7 +257,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     [
       phase, tripId, matched, economics, selectedIds, lastForm, mapsUrl,
       advanceAmount, online, error, toggleSelected, broadcast, confirm, decline, refresh,
-      acceptedIds, progress, settlement, streaming, gpsMode, gps.fix, gps.lastSentAt,
+      acceptedIds, progress, settlement, sharing, gpsMode, gps.fix, gps.lastSentAt,
       gps.sentCount, gps.error, gps.pinTo, verifyPickup, verifyDelivery,
     ]
   );
