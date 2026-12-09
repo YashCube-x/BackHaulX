@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-08] — UI: premium motion + shorter copy (Modules 5, 8)
+- What Changed: added `motion` (v12; v15 is not installable from the registry right now). `components/motion/{primitives,HoverLift,CorridorAnimated,MotionRoot}.tsx`; landing copy cut by about half with word-reveal headline, scroll reveals, staggered cards, count-up prices, self-drawing NH-19 corridor; driver PWA `template.tsx` page transitions, shared-layout nav indicator, tap feedback. `MotionConfig reducedMotion="user"` respects OS setting.
+- Contract Impact: None
+- Action needed: Monika: e2e should wait for `networkidle` or an element, not fixed delays; animations finish in under 2s.
+
 ### [2026-12-08] — Chore: lint clean
 - What Changed: `npx eslint src` now 0 errors (justified `set-state-in-effect` disables in Navbar, QuoteCalculator, ShipperPortalClient, driver profile).
 - Contract Impact: None

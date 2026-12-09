@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { CircleUser, Home, Route, Truck, Wallet, RefreshCw } from "lucide-react";
@@ -79,10 +80,14 @@ function Shell({ children }: { children: ReactNode }) {
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className="relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold"
+                  className="relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-transform active:scale-90"
                 >
                   {active && (
-                    <span className="absolute left-1/2 top-0 h-1 w-10 -translate-x-1/2 rounded-b bg-[#F5C400]" />
+                    <motion.span
+                      layoutId="nav-pill"
+                      transition={{ type: "spring", visualDuration: 0.35, bounce: 0.2 }}
+                      className="absolute left-1/2 top-0 h-1 w-10 -translate-x-1/2 rounded-b bg-[#F5C400]"
+                    />
                   )}
                   <Icon
                     className={`h-5 w-5 ${active ? "text-[#111111]" : "text-neutral-500"}`}
