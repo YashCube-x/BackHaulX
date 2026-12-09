@@ -57,9 +57,9 @@
 | Method | Endpoint | Purpose | Key Fields |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/consignments/quote` | Instant pooled vs market quote | Req: `{origin_lat, origin_lon, dest_lat, dest_lon, weight_kg}` ➔ Res: `{market_rate_inr, pooled_rate_inr, savings_pct}` |
-| `POST` | `/api/v1/consignments` | Book new LTL consignment | Req: `{title, weight_kg, pickup_name, pickup_lat, pickup_lon, dropoff_name, dropoff_lat, dropoff_lon, window_start, window_end}` ➔ Res: `{id, status: "CREATED", pickup_otp, delivery_otp}` |
-| `GET` | `/api/v1/consignments/my` | Seller's / Customer's shipments | Res: `[{id, title, status, weight_kg, offered_rate, pickup_otp, delivery_otp, assigned_trip_id, pickup_name, pickup_lat, pickup_lon, dropoff_name, dropoff_lat, dropoff_lon}]` |
-| `GET` | `/api/v1/consignments/{id}/track` | Public tracking snapshot | Res: `{id, status, trip_id, driver_name, vehicle_reg, eta_minutes, last_lat, last_lon, route_polyline}` (`trip_id` nullable, used for `/ws/track/{trip_id}`; `route_polyline` = Google encoded polyline, precision 5) |
+| `POST` | `/api/v1/consignments` | Book new LTL consignment | Req: `{title, weight_kg, pickup_name, pickup_lat, pickup_lon, dropoff_name, dropoff_lat, dropoff_lon, window_start, window_end}` ➔ Res: `{id, tracking_code, status: "CREATED", pickup_otp, delivery_otp}` |
+| `GET` | `/api/v1/consignments/my` | Seller's / Customer's shipments | Res: `[{id, tracking_code, title, status, weight_kg, offered_rate, pickup_otp, delivery_otp, assigned_trip_id, pickup_name, pickup_lat, pickup_lon, dropoff_name, dropoff_lat, dropoff_lon}]` |
+| `GET` | `/api/v1/consignments/{id}/track` | Live tracking snapshot (`tracking_code` public; numeric `id` restricted to participant/admin) | Res: `{id, tracking_code, status, trip_id, ws_token, driver_name, vehicle_reg, eta_minutes, last_lat, last_lon, route_polyline}` (public callers MUST pass `BHX-XXXXXXXX` `tracking_code` — unauthenticated numeric `{id}` returns `404 CONSIGNMENT_NOT_FOUND`; pass `?ws_token=<ws_token>` to `/ws/track/{trip_id}`) |
 
 ### C. Driver Trip Matching & Execution (`Module 2, 3, 4, 8`)
 | Method | Endpoint | Purpose | Key Fields |
@@ -76,7 +76,7 @@
 
 ## 4. Real-Time WebSocket Contract (`Module 7, 9, 10`)
 
-- **Endpoint:** `ws://localhost:8000/ws/track/{trip_id}`
+- **Endpoint:** `ws://localhost:8000/ws/track/{trip_id}?ws_token=<ws_token>` (or `?token=<jwt>` for authenticated driver/admin)
 - **Server Broadcast Payload (every 5s on GPS update):**
 ```json
 {

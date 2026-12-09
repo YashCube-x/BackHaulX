@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token` (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `tracking_code` `BHX-XXXXXXXX` on consignments + `ws_token` on `/consignments/{id}/track` and `/ws/track/{trip_id}?ws_token=...`; unauthenticated numeric tracking `{id}` now returns `404`).
+- Contract Impact: Additive fields `tracking_code` & `ws_token`; public tracking URLs must use `tracking_code`.
+- Action needed: Suyash: update `TrackWidget.tsx`, `ShipperPortalClient.tsx`, `track/[id]/page.tsx`, `useLiveTrack.ts`, `driver/trip/PageClient.tsx`, and `lib/api.ts` (see GitHub issue). Monika: cover `tracking_code` in `/track` E2E.
+
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).
 - Contract Impact: Additive auth endpoints (`GET /auth/me` matches `api.getMe()` from PR #33); `GET /uploads/...` requires Bearer auth or signed URL.

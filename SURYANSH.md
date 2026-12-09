@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token`
+- What Changed: `API_CONTRACTS.md` (added `tracking_code` (`BHX-XXXXXXXX`) to consignment creation/list/tracking responses, restricted public `GET /api/v1/consignments/{id}/track` to `tracking_code` so unauthenticated numeric `{id}` returns `404`, and added `ws_token` for `/ws/track/{trip_id}?ws_token=...`); updated all 3 logs.
+- Contract Impact: Additive fields (`tracking_code`, `ws_token`); public unauthenticated numeric tracking IDs return `404` while authenticated participants retain numeric access during UI transition.
+- Action needed: Suyash: update `/track` links, `TrackWidget`, `useLiveTrack`, and `/shipper` UI to pass `tracking_code` and `ws_token`. Monika: verify non-enumerable `tracking_code` flow in E2E.
+
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads`
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`); updated all 3 logs.
 - Contract Impact: Additive auth endpoints (`GET /auth/me` matches Suyash's `api.getMe()` in PR #33); `GET /uploads/...` now requires Bearer auth or signed URL (returned by `/admin/drivers` & `/invoice`).

@@ -19,6 +19,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token` (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `tracking_code` `BHX-XXXXXXXX` + `ws_token` on tracking endpoints; unauthenticated numeric ID lookups on `/track` return `404`).
+- Contract Impact: Additive `tracking_code` and `ws_token` fields; public tracking tests must use `tracking_code`.
+- Action needed: Monika: use `tracking_code` in Playwright `/track` E2E tests and run `alembic upgrade head` (`0004_m2_tracking_code`).
+
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).
 - Contract Impact: Additive auth endpoints; `GET /uploads/...` requires Bearer auth or signed URL (returned by `/admin/drivers` & `/payments/consignments/{id}/invoice`).
