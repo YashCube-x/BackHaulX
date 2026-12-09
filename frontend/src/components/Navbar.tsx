@@ -20,6 +20,7 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
     setUser(getStoredUser());
     setDemoMode(isMockMode());
 

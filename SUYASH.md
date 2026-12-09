@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-08] — Chore: lint clean
+- What Changed: `npx eslint src` now 0 errors (justified `set-state-in-effect` disables in Navbar, QuoteCalculator, ShipperPortalClient, driver profile).
+- Contract Impact: None
+- Action needed: Monika: CI can enforce `npx eslint src` in `frontend/`.
+
 ### [2026-12-08] — Module 9: Live tracking `/track/[id]`
 - What Changed: `frontend/src/app/(site)/track/[id]/page.tsx`, `components/track/{TrackMap,TrackMapView,useLiveTrack}.ts(x)`, `lib/polyline.ts`, "Track live" link in `ShipperPortalClient.tsx`, Navbar wrapped in Suspense in `(site)/layout.tsx`; deps `leaflet`, `react-leaflet`, `@types/leaflet`. Uses `GET /consignments/{id}/track` snapshot, then `ws://.../ws/track/{trip_id}` (LOCATION_UPDATE, STATUS_CHANGE) with exponential backoff and 10-30s REST polling fallback; demo mode simulates a drive on NH-19.
 - Contract Impact: None changed. Gaps: (a) track response has no `trip_id`, so the link passes `?trip=<assigned_trip_id>` from `ConsignmentSummary`; (b) `route_polyline` format is not specified, decoded as Google encoded polyline (precision 5), else no route line drawn.

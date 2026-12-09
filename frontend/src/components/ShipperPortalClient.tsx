@@ -96,6 +96,7 @@ export function ShipperPortalClient() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load
     void fetchBookings();
   }, [fetchBookings]);
 
