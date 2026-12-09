@@ -11,6 +11,7 @@ import {
   isMockMode,
   setMockMode,
 } from "@/lib/api";
+import { homeFor } from "@/lib/roles";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -71,15 +72,15 @@ export function Navbar() {
           </Link>
 
           <nav className="hidden items-center gap-1.5 md:flex">
-            <Link href="/#how-h" className={navLinkClass("/#how-h")}>
-              How it works
-            </Link>
-            <Link href="/shipper" className={navLinkClass("/shipper")}>
-              Shipper portal
-            </Link>
-            <Link href="/driver" className={navLinkClass("/driver")}>
-              For drivers
-            </Link>
+            {user ? (
+              <Link href={homeFor(user.role)} className={navLinkClass(homeFor(user.role))}>
+                {user.role === "DRIVER" ? "Driver app" : user.role === "ADMIN" || user.role === "HUB_STAFF" ? "Dashboard" : "My shipments"}
+              </Link>
+            ) : (
+              <Link href="/#how-h" className={navLinkClass("/#how-h")}>
+                How it works
+              </Link>
+            )}
           </nav>
         </div>
 
@@ -155,15 +156,15 @@ export function Navbar() {
       {mobileOpen && (
         <div className="border-t border-[#E2E8F0] bg-white px-4 py-3 md:hidden">
           <div className="flex flex-col gap-2">
-            <Link href="/#how-h" onClick={() => setMobileOpen(false)} className={navLinkClass("/#how-h")}>
-              How it works
-            </Link>
-            <Link href="/shipper" onClick={() => setMobileOpen(false)} className={navLinkClass("/shipper")}>
-              Shipper portal
-            </Link>
-            <Link href="/driver" onClick={() => setMobileOpen(false)} className={navLinkClass("/driver")}>
-              For drivers
-            </Link>
+            {user ? (
+              <Link href={homeFor(user.role)} onClick={() => setMobileOpen(false)} className={navLinkClass(homeFor(user.role))}>
+                Open my dashboard
+              </Link>
+            ) : (
+              <Link href="/#how-h" onClick={() => setMobileOpen(false)} className={navLinkClass("/#how-h")}>
+                How it works
+              </Link>
+            )}
             <button
               type="button"
               onClick={handleToggleDemo}

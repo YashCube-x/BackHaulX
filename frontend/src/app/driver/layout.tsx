@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import type { UserRole } from "@/lib/api";
+import { RoleGate } from "@/components/auth/RoleGate";
 import { DriverShell } from "@/components/driver/DriverShell";
 
 export const metadata: Metadata = {
@@ -6,6 +8,12 @@ export const metadata: Metadata = {
   description: "Broadcast your empty return trip, plan truck load and get paid.",
 };
 
+const DRIVER_ONLY: UserRole[] = ["DRIVER"];
+
 export default function DriverLayout({ children }: { children: React.ReactNode }) {
-  return <DriverShell>{children}</DriverShell>;
+  return (
+    <RoleGate allow={DRIVER_ONLY}>
+      <DriverShell>{children}</DriverShell>
+    </RoleGate>
+  );
 }

@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-08] — Role-based login + hidden role pages (Modules 5, 6, 8)
+- What Changed: login/register now have two tabs ("I send goods" = role SELLER, "I drive a truck" = DRIVER); landing page and Navbar no longer show shipper/driver pages or driver section; `RoleGate` (client guard) on `/driver/*` (DRIVER only) and `/shipper` (SELLER/CUSTOMER); after sign-in each role lands on `lib/roles.ts` `homeFor()`: DRIVER `/driver`, SELLER/CUSTOMER `/shipper`, ADMIN `/admin`, HUB_STAFF `/hub`. Hidden `/login?as=staff` for ADMIN/HUB_STAFF. Public register no longer offers HUB_STAFF/CUSTOMER. `api.login(body, mockRole)` second arg is demo-mode only.
+- Contract Impact: None (uses existing `/auth/login`, `/auth/register`, `role` in user). Note: the guard is UX only; the backend must enforce roles on every endpoint from the JWT.
+- Action needed: Suryansh: enforce role checks per endpoint; `/admin` must check `ADMIN` (his folder). Monika: `/hub` should check `HUB_STAFF` (can reuse `components/auth/RoleGate`); staff accounts are created by admin, not public register. e2e: login via tabs, driver lands on `/driver`, shipper on `/shipper`, cross-role visit redirects.
+
 ### [2026-12-08] — UI: premium motion on shipper portal (Module 6)
 - What Changed: `components/ShipperPortalClient.tsx`: header and cards reveal, active-load count-up, sliding filter pill, animated list enter/exit/hover, created-banner spring, press feedback; copy trimmed ("Your shipments", "New load", "My loads"). Behaviour and API calls unchanged.
 - Contract Impact: None

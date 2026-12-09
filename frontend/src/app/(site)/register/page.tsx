@@ -1,41 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
-import { ArrowRight, Building2, Lock, Mail, Phone, User } from "lucide-react";
-import { api, ApiError, UserRole } from "@/lib/api";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
+import { ArrowRight, Lock, Mail, Phone, User } from "lucide-react";
+import { api, ApiError, type UserRole } from "@/lib/api";
+import { homeFor } from "@/lib/roles";
+import { PortalTabs, type PublicPortal } from "@/components/auth/PortalTabs";
+import { motion } from "motion/react";
 
-const ROLE_OPTIONS: Array<{ value: UserRole; label: string; hint: string }> = [
-  {
-    value: "SELLER",
-    label: "MSME Seller / Factory",
-    hint: "Post 500 kg – 2.5 ton LTL corridor consignments",
-  },
-  {
-    value: "CUSTOMER",
-    label: "End Customer / Receiver",
-    hint: "Book quick parcels and track live deliveries",
-  },
-  {
-    value: "DRIVER",
-    label: "Return-Trip Truck Driver",
-    hint: "Monetize empty highway return trips",
-  },
-  {
-    value: "HUB_STAFF",
-    label: "Highway Micro-Hub Partner",
-    hint: "Scan-in/out parcels at highway nodes",
-  },
-];
-
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const sp = useSearchParams();
+  const [portal, setPortal] = useState<PublicPortal>(sp.get("as") === "driver" ? "DRIVER" : "SHIPPER");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<UserRole>("SELLER");
+  const role: UserRole = portal === "DRIVER" ? "DRIVER" : "SELLER";
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +38,7 @@ export default function RegisterPage() {
         password,
         role,
       });
-      router.push("/shipper");
+      router.push(homeFor(role));
     } catch (err) {
       if (err instanceof ApiError) {
         setError(`${err.error_code}: ${err.message}`);
@@ -70,16 +52,19 @@ export default function RegisterPage() {
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-10rem)] max-w-lg flex-col justify-center px-4 py-12">
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-sm">
-        <div className="mb-6">
-          <span className="inline-flex items-center rounded-full bg-[#FFF6CC] px-3 py-1 text-xs font-bold text-[#111111] ring-1 ring-[#F5C400]/60">
-            Join the Corridor Network
-          </span>
-          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#111111]">
-            Create your BackHaulX account
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        className="rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-[0_20px_50px_-30px_rgba(17,17,17,0.35)]"
+      >
+        <PortalTabs value={portal} onChange={setPortal} />
+        <div className="mb-6 mt-6">
+          <h1 className="font-display text-3xl">
+            {portal === "DRIVER" ? "Join as a driver" : "Create your account"}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Start shipping on pooled highway return trucks in under 2 minutes.
+            {portal === "DRIVER" ? "Verify once, then take loads on your way back." : "Book your first load in two minutes."}
           </p>
         </div>
 
@@ -157,33 +142,6 @@ export default function RegisterPage() {
 
           <div>
             <label
-              htmlFor="role"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600"
-            >
-              Account Role
-            </label>
-            <div className="relative">
-              <Building2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <select
-                id="role"
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
-              >
-                {ROLE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              {ROLE_OPTIONS.find((r) => r.value === role)?.hint}
-            </p>
-          </div>
-
-          <div>
-            <label
               htmlFor="password"
               className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600"
             >
@@ -217,13 +175,21 @@ export default function RegisterPage() {
         <p className="mt-6 text-center text-sm text-slate-500">
           Already registered?{" "}
           <Link
-            href="/login"
+            href={`/login?as=${portal.toLowerCase()}`}
             className="font-bold text-[#111111] underline decoration-[#F5C400] decoration-2 underline-offset-4 hover:text-amber-700"
           >
             Sign in
           </Link>
         </p>
-      </div>
+      </motion.div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="p-12 text-center text-sm text-slate-500">Loading…</div>}>
+      <RegisterForm />
+    </Suspense>
   );
 }

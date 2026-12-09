@@ -507,7 +507,8 @@ export const api = {
     );
   },
 
-  async login(body: LoginRequest): Promise<LoginResponse> {
+  /** `mockRole` is used only in demo mode; the live API decides the role itself. */
+  async login(body: LoginRequest, mockRole: UserRole = "SELLER"): Promise<LoginResponse> {
     return request<LoginResponse>(
       "/api/v1/auth/login",
       {
@@ -517,7 +518,11 @@ export const api = {
       () => {
         const user: AuthUser = {
           id: 12,
-          name: body.phone_or_email.includes("@")
+          name: mockRole === "DRIVER"
+            ? "Rajesh Kumar"
+            : mockRole === "ADMIN" || mockRole === "HUB_STAFF"
+            ? "Ops Staff"
+            : body.phone_or_email.includes("@")
             ? body.phone_or_email.split("@")[0]
             : "Agra Footwear MSME",
           email: body.phone_or_email.includes("@")
@@ -526,11 +531,11 @@ export const api = {
           phone: body.phone_or_email.includes("@")
             ? "+91 9876543210"
             : body.phone_or_email,
-          role: "SELLER",
+          role: mockRole,
         };
         const res: LoginResponse = {
-          access_token: "mock_jwt_seller_12",
-          refresh_token: "mock_refresh_seller_12",
+          access_token: `mock_jwt_${mockRole.toLowerCase()}_12`,
+          refresh_token: `mock_refresh_${mockRole.toLowerCase()}_12`,
           user,
         };
         saveAuthSession(res.access_token, res.user, res.refresh_token);
