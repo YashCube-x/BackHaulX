@@ -70,3 +70,15 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Landing ribbon marquee */
+@keyframes ribbon-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.ribbon-track {
+  animation: ribbon-scroll 38s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-track { animation: none; }
+}

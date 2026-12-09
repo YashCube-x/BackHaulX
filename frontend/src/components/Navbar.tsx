@@ -13,6 +13,13 @@ import {
 } from "@/lib/api";
 import { homeFor } from "@/lib/roles";
 
+const SITE_LINKS = [
+  { label: "Home", href: "/" },
+  { label: "How it works", href: "/#how-h" },
+  { label: "Services", href: "/#services" },
+  { label: "Track", href: "/#track" },
+];
+
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -77,9 +84,11 @@ export function Navbar() {
                 {user.role === "DRIVER" ? "Driver app" : user.role === "ADMIN" || user.role === "HUB_STAFF" ? "Dashboard" : "My shipments"}
               </Link>
             ) : (
-              <Link href="/#how-h" className={navLinkClass("/#how-h")}>
-                How it works
-              </Link>
+              SITE_LINKS.map((l) => (
+                <Link key={l.href} href={l.href} className={navLinkClass(l.href)}>
+                  {l.label}
+                </Link>
+              ))
             )}
           </nav>
         </div>
@@ -135,7 +144,7 @@ export function Navbar() {
               </Link>
               <Link
                 href="/#quote"
-                className="rounded-lg bg-[#F5C400] px-4 py-2 text-sm font-bold text-[#111111] transition-colors hover:bg-[#E6B800]"
+                className="rounded-full border border-[#111111] px-5 py-2 text-sm font-bold text-[#111111] transition-colors hover:bg-[#F5C400]"
               >
                 Get a quote
               </Link>
@@ -161,9 +170,11 @@ export function Navbar() {
                 Open my dashboard
               </Link>
             ) : (
-              <Link href="/#how-h" onClick={() => setMobileOpen(false)} className={navLinkClass("/#how-h")}>
-                How it works
-              </Link>
+              SITE_LINKS.map((l) => (
+                <Link key={l.href} href={l.href} onClick={() => setMobileOpen(false)} className={navLinkClass(l.href)}>
+                  {l.label}
+                </Link>
+              ))
             )}
             <button
               type="button"

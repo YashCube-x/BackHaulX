@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase (2026-12-08):** Landing redesign + Driver **PWA** (`/driver`) + 3D truck load planner (Three.js). PWA-first: `mobile/` (Expo) is paused. Earlier phases: Phase 1–2 — Modules 5 & 6 (`frontend/`) and Module 8 (`mobile/`) styled with Rapido-inspired Yellow & White aesthetic, Demo Mode ON by default, and verified against `API_CONTRACTS.md`.
+- **Active Phase (2026-12-09):** Landing redesigned to the reference layout (brand colors kept). Before that (2026-12-08): Landing redesign + Driver **PWA** (`/driver`) + 3D truck load planner (Three.js). PWA-first: `mobile/` (Expo) is paused. Earlier phases: Phase 1–2 — Modules 5 & 6 (`frontend/`) and Module 8 (`mobile/`) styled with Rapido-inspired Yellow & White aesthetic, Demo Mode ON by default, and verified against `API_CONTRACTS.md`.
 - **Next Up:** (Modules 8 trip execution and 9 tracking done, PRs open) integration against live FastAPI + WebSocket endpoints.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-09] — UI: landing redesign from reference layout, brand colors kept (Module 5)
+- What Changed: `frontend/src/app/(site)/page.tsx` (new hero + tracking widget, diagonal ribbon, value proposition, services cards, promo banner, testimonial-style slider; quote calculator, corridor, 3D truck, steps, comparison, trust kept); new `frontend/src/components/landing/{Art,Ribbon,TrackWidget,CallbackForm,FactSlider}.tsx`; new `frontend/src/components/SiteFooter.tsx` (dark footer, call-back form on `/` only); `Navbar.tsx` (centered links, outlined CTA); `(site)/layout.tsx`; `globals.css` (ribbon keyframes). Colors unchanged (yellow #F5C400, ink #111111, #FAFAF7); all art is SVG.
+- Contract Impact: None. Track widget routes to existing `/track/[id]`. Call-back form is UI only (no lead endpoint in `API_CONTRACTS.md`).
+- Action needed: Suryansh: if a call-back/lead endpoint is wanted, propose it in `API_CONTRACTS.md` first. Monika: none.
 
 ### [2026-12-08] — UI: premium OTP sheet, tracking page, KYC (Modules 8, 9)
 - What Changed: `components/driver/OtpSheet.tsx` (spring bottom sheet, drag-down to close, 4 OTP boxes over one real input so autofill still works, shake on wrong OTP); `/track/[id]` reveal and animated timeline checks; `/driver/kyc` stagger and press feedback. Logic and API calls unchanged.
