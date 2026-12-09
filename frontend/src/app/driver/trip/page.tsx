@@ -1,5 +1,8 @@
 "use client";
 
+import { AnimatePresence, MotionButton, Pop, Rise, press } from "@/components/driver/ui";
+import { CountUp } from "@/components/motion/primitives";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CheckCircle2, Copy, Crosshair, MapPin, Navigation, PackageCheck, Radio, Truck } from "lucide-react";
@@ -97,7 +100,7 @@ export default function ActiveTripPage() {
                   ? d.lastSentAt
                     ? `Sent ${d.sentCount}× · every 5 s`
                     : "Waiting for first fix…"
-                  : "Receivers see your truck on the tracking link"}
+                  : "Receivers can follow your truck"}
               </p>
             </div>
           </div>
@@ -136,13 +139,13 @@ export default function ActiveTripPage() {
         )}
         {d.gpsError && <p role="alert" className="mt-2 text-xs font-semibold text-[#991B1B]">{d.gpsError}</p>}
         <p className="mt-2 text-[11px] leading-snug text-neutral-500">
-          This is a web app: location is shared only while BackHaulX stays open on screen.
+          Location shares only while this screen is open.
         </p>
       </section>
 
       {d.mapsUrl && (
         <a href={d.mapsUrl} target="_blank" rel="noreferrer" className="flex h-12 items-center justify-center gap-2 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400]">
-          <Navigation className="h-4 w-4" /> Open route in Google Maps
+          <Navigation className="h-4 w-4" /> Open in Google Maps
         </a>
       )}
 
@@ -157,7 +160,7 @@ export default function ActiveTripPage() {
           const dist = !done ? distanceTo(target) : null;
           const inside = dist != null && dist <= GEOFENCE_M;
           return (
-            <article key={c.id} className="rounded-xl border border-[#111111]/12 bg-white p-4">
+            <Rise key={c.id}><article className="rounded-xl border border-[#111111]/12 bg-white p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="truncate text-sm font-bold">{c.title}</h3>
@@ -169,11 +172,11 @@ export default function ActiveTripPage() {
               </div>
 
               <ol className="mt-3 flex items-center gap-2 text-[11px] font-semibold text-neutral-500" aria-label="Progress">
-                {["Pickup OTP", "In transit", "Delivery OTP + photo"].map((label, i) => {
+                {["Pickup", "In transit", "Delivered"].map((label, i) => {
                   const reached = i === 0 ? picked : i === 1 ? picked : done;
                   return (
                     <li key={label} className="flex flex-1 flex-col gap-1">
-                      <span className={`h-1.5 rounded-full ${reached ? "bg-[#111111]" : "bg-[#111111]/12"}`} />
+                      <span className="h-1.5 overflow-hidden rounded-full bg-[#111111]/12"><motion.span className="block h-full origin-left rounded-full bg-[#111111]" initial={false} animate={{ scaleX: reached ? 1 : 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} /></span>
                       <span className={reached ? "text-[#111111]" : ""}>{label}</span>
                     </li>
                   );
@@ -208,18 +211,19 @@ export default function ActiveTripPage() {
 
               <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
                 {!done ? (
-                  <button
+                  <MotionButton
                     type="button"
+                    {...press}
                     disabled={!d.fix}
                     onClick={() => setSheet({ kind: picked ? "DELIVERY" : "PICKUP", id: c.id })}
                     className="flex h-12 items-center justify-center gap-2 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400] disabled:opacity-40"
                   >
                     {picked ? <PackageCheck className="h-4 w-4" /> : <Truck className="h-4 w-4" />}
-                    {picked ? "Deliver: OTP + photo" : "Verify pickup OTP"}
-                  </button>
+                    {picked ? "Deliver" : "Verify pickup"}
+                  </MotionButton>
                 ) : (
                   <p className="flex h-12 items-center gap-2 text-sm font-bold text-[#15803D]">
-                    <CheckCircle2 className="h-5 w-5" /> Proof recorded · settlement {d.settlement[c.id]?.toLowerCase() ?? "pending"}
+                    <CheckCircle2 className="h-5 w-5" /> Delivered · {d.settlement[c.id]?.toLowerCase() ?? "pending"}
                   </p>
                 )}
                 <button
@@ -231,23 +235,25 @@ export default function ActiveTripPage() {
                   <Copy className="h-4 w-4" /> {copied === c.id ? "Copied" : "Track link"}
                 </button>
               </div>
-              {!d.fix && !done && <p className="mt-2 text-[11px] text-neutral-500">Turn on location sharing to verify at the gate.</p>}
-            </article>
+              {!d.fix && !done && <p className="mt-2 text-[11px] text-neutral-500">Turn on location to verify.</p>}
+            </article></Rise>
           );
         })}
       </section>
 
+      <AnimatePresence>
       {allDone && (
-        <section className="rounded-xl border border-[#16A34A]/40 bg-[#16A34A]/8 p-4">
+        <Pop key="done" className="rounded-xl border border-[#16A34A]/40 bg-[#16A34A]/8 p-4">
           <h2 className="font-display text-lg text-[#15803D]">Trip complete</h2>
           <p className="num mt-1 text-sm">
-            Remaining 40% settlement: <strong>₹{formatInr(settlementTotal)}</strong>, credited after proof checks.
+            Settlement <strong><CountUp to={settlementTotal} prefix="₹" /></strong> after proof checks.
           </p>
           <Link href="/driver/earnings" className="mt-3 flex h-12 items-center justify-center rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400]">
             See earnings
           </Link>
-        </section>
+        </Pop>
       )}
+      </AnimatePresence>
 
       {sheet?.kind === "PICKUP" && (
       <OtpSheet

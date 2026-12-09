@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-08] — UI: premium motion on all driver pages (Module 8)
+- What Changed: `components/driver/ui.tsx` (Stack/Rise stagger, Pop, spring Switch, animated Bar, press feedback); applied to `/driver`, `/driver/trips`, `/driver/trip`, `/driver/earnings`, `/driver/profile`: staggered entry, animated truck-load bar, earnings bars grow, count-up money, offer/accepted/complete cards pop, step bars fill. Copy trimmed. Browser-verified flow: find loads, accept, start trip.
+- Contract Impact: None
+- Action needed: None
+
 ### [2026-12-08] — UI: premium motion + shorter copy (Modules 5, 8)
 - What Changed: added `motion` (v12; v15 is not installable from the registry right now). `components/motion/{primitives,HoverLift,CorridorAnimated,MotionRoot}.tsx`; landing copy cut by about half with word-reveal headline, scroll reveals, staggered cards, count-up prices, self-drawing NH-19 corridor; driver PWA `template.tsx` page transitions, shared-layout nav indicator, tap feedback. `MotionConfig reducedMotion="user"` respects OS setting.
 - Contract Impact: None

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, Check, ChevronRight, Loader2, MapPin, Navigation, TriangleAlert } from "lucide-react";
 import { useDriver } from "@/components/driver/DriverContext";
+import { AnimatePresence, Bar, MotionButton, Pop, Rise, Stack, Switch, press } from "@/components/driver/ui";
+import { CountUp } from "@/components/motion/primitives";
 import { CITY_HUBS } from "@/lib/corridors";
 import { formatInr, formatKg, planLoads, totalCapacityKg } from "@/lib/loadPlanner";
 
@@ -31,35 +33,19 @@ export default function DriverHome() {
   const sameCity = origin === destination;
 
   return (
-    <div className="space-y-5">
-      <section>
+    <Stack className="space-y-5">
+      <Rise>
         <h1 className="font-display text-2xl font-extrabold">Namaste, Rajesh</h1>
         <div className="mt-2 flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#16A34A]/40 bg-[#16A34A]/10 px-2.5 py-1 text-xs font-semibold text-[#15803D]">
             <Check className="h-3.5 w-3.5" strokeWidth={3} /> KYC verified
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={d.online}
-            onClick={() => d.setOnline(!d.online)}
-            className="flex min-h-12 items-center gap-3 rounded-full pl-3 text-sm font-semibold"
-          >
+          <div className="flex min-h-12 items-center gap-3 text-sm font-semibold">
             {d.online ? "Online" : "Offline"}
-            <span
-              className={`flex h-8 w-14 items-center rounded-full p-1 transition-colors ${
-                d.online ? "bg-[#111111]" : "bg-[#111111]/25"
-              }`}
-            >
-              <span
-                className={`h-6 w-6 rounded-full bg-[#F5C400] transition-transform ${
-                  d.online ? "translate-x-6" : "translate-x-0"
-                }`}
-              />
-            </span>
-          </button>
+            <Switch checked={d.online} onChange={d.setOnline} label="Online for new loads" />
+          </div>
         </div>
-      </section>
+      </Rise>
 
       {d.error && (
         <div role="alert" className="flex gap-2 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/8 p-3 text-sm text-[#991B1B]">
@@ -69,9 +55,9 @@ export default function DriverHome() {
       )}
 
       {/* Broadcast */}
-      <section className="rounded-2xl bg-[#F5C400] p-4">
-        <h2 className="font-display text-xl font-extrabold">Broadcast empty return trip</h2>
-        <p className="mt-0.5 text-sm text-[#111111]/75">Tell us where you are going. We find loads inside a 15 km corridor.</p>
+      <Rise><section className="rounded-2xl bg-[#F5C400] p-4">
+        <h2 className="font-display text-xl font-extrabold">Going back empty?</h2>
+        <p className="mt-0.5 text-sm text-[#111111]/75">Find loads on your way.</p>
         <form
           className="mt-4 space-y-3"
           onSubmit={(e) => {
@@ -115,39 +101,39 @@ export default function DriverHome() {
             </label>
           </div>
           {sameCity && <p className="text-xs font-semibold text-[#991B1B]">Pick two different cities.</p>}
-          <button
+          <MotionButton
             type="submit"
+            {...press}
             disabled={busy || sameCity || capacity < 100}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400] disabled:opacity-50"
           >
-            {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Finding loads…</> : <>Broadcast trip <ArrowRight className="h-4 w-4" /></>}
-          </button>
+            {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Finding loads…</> : <>Find loads <ArrowRight className="h-4 w-4" /></>}
+          </MotionButton>
         </form>
-      </section>
+      </section></Rise>
 
       {/* Truck load strip */}
-      <Link
+      <Rise><Link
         href="/driver/trips"
-        className="flex min-h-16 items-center gap-3 rounded-xl border border-[#111111]/12 bg-white p-4"
+        className="flex min-h-16 items-center gap-3 rounded-xl border border-[#111111]/12 bg-white p-4 transition active:scale-[0.98]"
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between">
             <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Truck load</span>
             <span className="num text-sm font-semibold">{formatInr(cap - plan.totals.freeKg)} of {formatInr(cap)} kg</span>
           </div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-[#111111]/8">
-            <div className="h-full bg-[#F5C400]" style={{ width: `${usedPct}%` }} />
-          </div>
+          <div className="mt-2"><Bar pct={usedPct} /></div>
           <p className="mt-1.5 text-xs text-neutral-600">
-            <span className="num font-semibold text-[#16A34A]">{formatKg(plan.totals.freeKg)}</span> free · see 3D bays
+            <span className="num font-semibold text-[#16A34A]">{formatKg(plan.totals.freeKg)}</span> free · 3D view
           </p>
         </div>
         <ChevronRight className="h-5 w-5 shrink-0 text-neutral-400" />
-      </Link>
+      </Link></Rise>
 
       {/* Offers */}
+      <AnimatePresence mode="popLayout">
       {d.phase === "OFFERED" && d.economics && (
-        <section className="space-y-3" aria-label="Detour offer">
+        <Pop key="offer" className="space-y-3" >
           <h2 className="font-display text-lg font-bold">Detour offer</h2>
           <div className="rounded-xl border border-[#111111] bg-white p-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
@@ -164,37 +150,37 @@ export default function DriverHome() {
               ))}
             </ul>
             <dl className="num mt-3 space-y-1.5 border-t border-[#111111]/10 pt-3 text-sm">
-              <Row label="Gross billing" value={`₹${formatInr(d.economics.gross_billing)}`} />
-              <Row label="Detour cost" value={`− ₹${formatInr(d.economics.detour_cost)}`} />
-              <Row label="Net profit" value={`₹${formatInr(d.economics.net_profit)}`} strong />
-              <Row label="60% advance on accept" value={`₹${formatInr(d.economics.advance_60_pct)}`} />
+              <Row label="Gross" value={<CountUp to={d.economics.gross_billing} prefix="₹" />} />
+              <Row label="Detour" value={<>− ₹{formatInr(d.economics.detour_cost)}</>} />
+              <Row label="Net profit" value={<CountUp to={d.economics.net_profit} prefix="₹" />} strong />
+              <Row label="Advance" value={<CountUp to={d.economics.advance_60_pct} prefix="₹" />} />
             </dl>
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => void d.decline()} className="h-12 rounded-lg border border-[#111111] text-sm font-bold">
+              <MotionButton type="button" {...press} onClick={() => void d.decline()} className="h-12 rounded-lg border border-[#111111] text-sm font-bold">
                 Decline
-              </button>
-              <button type="button" onClick={() => void d.confirm()} className="h-12 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400]">
+              </MotionButton>
+              <MotionButton type="button" {...press} onClick={() => void d.confirm()} className="h-12 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400]">
                 Accept
-              </button>
+              </MotionButton>
             </div>
             <Link href="/driver/trips" className="mt-3 flex min-h-11 items-center justify-center gap-1 text-xs font-semibold underline underline-offset-4">
-              Choose which loads fit in the 3D truck
+              Pick loads in 3D
             </Link>
           </div>
-        </section>
+        </Pop>
       )}
 
       {d.phase === "ACCEPTED" && (
-        <section className="rounded-xl border border-[#16A34A]/40 bg-[#16A34A]/8 p-4">
+        <Pop key="accepted" className="rounded-xl border border-[#16A34A]/40 bg-[#16A34A]/8 p-4">
           <h2 className="font-display text-lg font-bold text-[#15803D]">Trip accepted</h2>
           <p className="num mt-1 text-sm">
-            Advance <strong>₹{formatInr(d.advanceAmount ?? 0)}</strong> is on its way to your account.
+            Advance <strong><CountUp to={d.advanceAmount ?? 0} prefix="₹" /></strong> on its way.
           </p>
           <Link
             href="/driver/trip"
             className="mt-3 flex h-12 items-center justify-center gap-2 rounded-lg bg-[#F5C400] text-sm font-bold text-[#111111]"
           >
-            Start trip: pickup OTP and tracking <ArrowRight className="h-4 w-4" />
+            Start trip <ArrowRight className="h-4 w-4" />
           </Link>
           {d.mapsUrl && (
             <a
@@ -206,19 +192,20 @@ export default function DriverHome() {
               <Navigation className="h-4 w-4" /> Open in Google Maps
             </a>
           )}
-        </section>
+        </Pop>
       )}
 
       {d.phase === "DECLINED" && (
-        <p className="rounded-lg border border-[#111111]/12 bg-white p-3 text-sm text-neutral-600">
-          Offer declined. Pull down or broadcast again to look for new loads.
-        </p>
+        <Pop key="declined" className="rounded-lg border border-[#111111]/12 bg-white p-3 text-sm text-neutral-600">
+          Declined. Pull down to look again.
+        </Pop>
       )}
-    </div>
+      </AnimatePresence>
+    </Stack>
   );
 }
 
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function Row({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {
   return (
     <div className="flex items-baseline justify-between">
       <dt className="font-sans text-neutral-600">{label}</dt>
