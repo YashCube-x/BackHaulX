@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Phase 3 Live Browser Verification & Control Tower Completion on `suryansh/live-postgis-lock-fix` (`0` page/console errors in Chromium E2E)
-- **Next Up:** Suyash to fix live-mode `saveAuthSession` in `frontend/src/lib/api.ts` + wire uploads/`trip_id`/`consignment_ids`; Monika to add `infra/docker-compose.yml`, `/hub`, `/invoice`, and `e2e/`.
+- **Active Phase:** Phase 3 verified on Neon PostGIS 3.6 + test isolation fixes on `suryansh/fix-pytest-and-env-example` (`25 passed` in `pytest`)
+- **Next Up:** Merge `suryansh/fix-pytest-and-env-example` PR; Monika to add `infra/docker-compose.yml`, `/hub`, `/invoice`, and `e2e/`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-09] — Modules 3, 7 & Infra Docs: Test Isolation, Concurrent Decline Fix & Neon `.env.example` Note
+- What Changed: `backend/app/services/realtime.py` (Module 7: make `reset_redis_cache` safe across closed event loops), `backend/tests/conftest.py` (isolate unit tests from local Redis and reset `realtime_hub` per test), `backend/tests/test_m3_ortools_locking.py` (Module 3: decline whichever trip lost the concurrent `asyncio.gather` race), `backend/.env.example` (document Neon `postgresql+asyncpg://...?ssl=require` + direct host for Alembic).
+- Contract Impact: None.
+- Action needed: None.
 
 ### [2026-12-09] — Phase 3: Ops Control Tower Enhancements, `.env` `CORS_ORIGINS` Fix & Live Chromium E2E
 - **What Changed:**

@@ -65,11 +65,16 @@ class RealtimeHub:
 
     async def reset_redis_cache(self) -> None:
         """Close cached Redis handle (used on shutdown or tests)."""
-        if self._redis is not None:
-            await self._redis.aclose()
-            self._redis = None
+        client = self._redis
+        self._redis = None
         self._redis_checked = False
         self._memory_geo.clear()
+        if client is not None:
+            try:
+                await client.aclose()
+            except Exception:
+                # Ignore errors if the cached pool was bound to an already-closed event loop.
+                pass
 
     async def set_trip_location(
         self,

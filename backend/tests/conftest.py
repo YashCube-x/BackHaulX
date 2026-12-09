@@ -9,17 +9,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 os.environ.setdefault("JWT_SECRET", "test-secret-key-at-least-32-characters-long")
+# Keep tests isolated from any locally running Redis instance.
+os.environ["REDIS_URL"] = ""
 
 from app.core.security import hash_password, normalize_phone
 from app.db.base import Base, UserRole
 from app.db.session import get_db
 from app.main import app
 from app.models.user import User
+from app.services.realtime import realtime_hub
 
 
 @pytest.fixture
 async def db_session(tmp_path) -> AsyncIterator[AsyncSession]:
     """Create a fresh SQLite database per test function."""
+    await realtime_hub.reset_redis_cache()
     db_file = tmp_path / "test_backhaulx.db"
     test_engine = create_async_engine(
         f"sqlite+aiosqlite:///{db_file}",
@@ -37,6 +41,7 @@ async def db_session(tmp_path) -> AsyncIterator[AsyncSession]:
     async with session_factory() as session:
         yield session
 
+    await realtime_hub.reset_redis_cache()
     await test_engine.dispose()
 
 

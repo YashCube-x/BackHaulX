@@ -247,15 +247,17 @@ async def test_partial_accept_decline_and_concurrent_409_lock(
 
     winner = r1 if r1.status_code == 200 else r2
     loser = r2 if r1.status_code == 200 else r1
+    loser_trip_id = t2_id if r1.status_code == 200 else t1_id
+    loser_token = d2_token if r1.status_code == 200 else d1_token
     assert winner.json()["status"] == "ASSIGNED"
     assert winner.json()["advance_amount"] == round(c1.offered_rate * 0.60, 2)
     assert "google.com/maps/dir/" in winner.json()["google_maps_url"]
     assert loser.json()["error_code"] == "CONSIGNMENT_ALREADY_LOCKED"
 
-    # Driver 2 can still decline their unmatched trip offer cleanly
+    # Losing driver can still decline their unmatched trip offer cleanly
     dec = await client.post(
-        f"/api/v1/trips/{t2_id}/decline",
-        headers={"Authorization": f"Bearer {d2_token}"},
+        f"/api/v1/trips/{loser_trip_id}/decline",
+        headers={"Authorization": f"Bearer {loser_token}"},
     )
     assert dec.status_code == 200
-    assert dec.json() == {"trip_id": t2_id, "status": "DECLINED"}
+    assert dec.json() == {"trip_id": loser_trip_id, "status": "DECLINED"}
