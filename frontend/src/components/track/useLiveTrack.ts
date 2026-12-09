@@ -6,13 +6,11 @@ import {
   ConsignmentTrackResponse,
   WsTrackEvent,
   api,
-  isMockMode,
 } from "@/lib/api";
-import { NH19_PATH } from "@/lib/driverMock";
-import { pathLengthM, pointAlong, type LatLon } from "@/lib/geo";
+import type { LatLon } from "@/lib/geo";
 import { decodePolyline } from "@/lib/polyline";
 
-export type LinkState = "connecting" | "live" | "polling" | "demo" | "ended" | "error";
+export type LinkState = "connecting" | "live" | "polling" | "ended" | "error";
 
 export interface LiveTrack {
   snapshot: ConsignmentTrackResponse | null;
@@ -35,7 +33,6 @@ const DONE: ConsignmentStatus[] = ["DELIVERED", "SETTLED", "CANCELLED"];
  * Live tracking: snapshot over REST, then WebSocket `/ws/track/{trip_id}` with
  * exponential backoff. The trip id comes from `?trip=` or the snapshot's `trip_id`;
  * until one exists the REST snapshot is polled every 10s.
- * In demo mode the truck is simulated along NH-19.
  */
 export function useLiveTrack(consignmentId: number, tripId: number | null): LiveTrack {
   const [s, setS] = useState<LiveTrack>({
@@ -50,7 +47,6 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
     let retry = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let poll: ReturnType<typeof setInterval> | undefined;
-    let sim: ReturnType<typeof setInterval> | undefined;
     // Trip id from the URL (?trip=) wins; otherwise take it from the track snapshot (3B).
     let wsTrip: number | null = tripId;
 
@@ -71,25 +67,6 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
       ...(r.last_lat != null && r.last_lon != null ? { pos: { lat: r.last_lat, lon: r.last_lon } } : {}),
       error: null,
     });
-
-    const startDemo = (r: ConsignmentTrackResponse) => {
-      const path = NH19_PATH;
-      const total = pathLengthM(path);
-      let t = 0.18;
-      apply({ ...fromSnapshot(r), route: path, link: "demo", speedKmh: 54 });
-      sim = setInterval(() => {
-        t = Math.min(1, t + 0.004);
-        const { pos, heading } = pointAlong(path, t);
-        const remainKm = (total * (1 - t)) / 1000;
-        apply({
-          pos, heading, speedKmh: t >= 1 ? 0 : 54,
-          etaMinutes: Math.round((remainKm / 54) * 60),
-          status: t >= 1 ? "DELIVERED" : "IN_TRANSIT",
-          link: t >= 1 ? "ended" : "demo",
-        });
-        if (t >= 1 && sim) clearInterval(sim);
-      }, 1500);
-    };
 
     const openWs = () => {
       if (stopped.current || wsTrip == null) return;
@@ -121,7 +98,6 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
       try {
         const r = await api.trackConsignment(consignmentId);
         if (stopped.current) return;
-        if (isMockMode()) return startDemo(r);
         wsTrip = tripId ?? r.trip_id ?? null;
         apply({ ...fromSnapshot(r), link: wsTrip != null ? "connecting" : "polling" });
         if (DONE.includes(r.status)) return apply({ link: "ended" });
@@ -147,7 +123,6 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
       ws?.close();
       if (timer) clearTimeout(timer);
       if (poll) clearInterval(poll);
-      if (sim) clearInterval(sim);
     };
   }, [consignmentId, tripId]);
 

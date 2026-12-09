@@ -2,9 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { useDriver } from "@/components/driver/DriverContext";
-import { EARNINGS_LEDGER, WEEK_EARNINGS } from "@/lib/driverMock";
-import { LedgerEntry, api, isMockMode } from "@/lib/api";
+import { LedgerEntry, api } from "@/lib/api";
 import { formatInr } from "@/lib/loadPlanner";
 import { Rise, Stack } from "@/components/driver/ui";
 import { CountUp } from "@/components/motion/primitives";
@@ -36,9 +34,6 @@ function fromLedger(entries: LedgerEntry[]): { rows: Row[]; week: Day[] } {
 }
 
 export default function EarningsPage() {
-  const { advanceAmount } = useDriver();
-  // null until we know whether this is demo or live (avoids a server/client mismatch).
-  const [live, setLive] = useState<boolean | null>(null);
   const [entries, setEntries] = useState<LedgerEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,23 +48,16 @@ export default function EarningsPage() {
   }, []);
 
   useEffect(() => {
-    const isLive = !isMockMode();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
-    setLive(isLive);
-    if (isLive) void load();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch on mount
+    void load();
   }, [load]);
 
-  const { rows, week } = useMemo(() => {
-    if (live === false) {
-      const demoRows: Row[] = EARNINGS_LEDGER.map((r) => ({ id: r.id, label: r.label, when: r.when, amount: r.amount }));
-      if (advanceAmount != null) demoRows.unshift({ id: "adv", label: "Advance · just now", when: "Now", amount: advanceAmount });
-      const w = WEEK_EARNINGS.map((d, i) => (i === WEEK_EARNINGS.length - 1 ? { ...d, amount: d.amount + (advanceAmount ?? 0) } : d));
-      return { rows: demoRows, week: w };
-    }
-    return entries ? fromLedger(entries) : { rows: [] as Row[], week: [] as Day[] };
-  }, [live, entries, advanceAmount]);
+  const { rows, week } = useMemo(
+    () => (entries ? fromLedger(entries) : { rows: [] as Row[], week: [] as Day[] }),
+    [entries]
+  );
 
-  const loading = live === null || (live && entries === null && !error);
+  const loading = entries === null && !error;
   const today = week.length ? week[week.length - 1].amount : 0;
   const total = week.reduce((s, d) => s + d.amount, 0);
   const max = Math.max(...week.map((d) => d.amount), 1);
