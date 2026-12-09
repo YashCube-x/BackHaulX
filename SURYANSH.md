@@ -6,12 +6,23 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 1 + Section A2 Uploads implemented on `suryansh/uploads`
-- **Next Up:** Consignments & PostGIS schema (Modules 2, 4).
+- **Active Phase:** Phase 1–3 Backend (Modules 1, 2, 3, 4, 7, 10, 11, 12 + Uploads) implemented & verified (`25 passed` in `pytest`) on `suryansh/m2-m4-consignments`
+- **Next Up:** Merge Suryansh's backend PR(s) into `main`, then build Ops Control Tower UI (`frontend/src/app/admin/`) once Suyash's Next.js shell PR merges to `main`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-09] — Modules 2, 3, 4, 7, 10, 11, 12: Complete Backend Engine, Real-Time Tracking & Ledger
+- **What Changed:**
+  - `backend/alembic/versions/0002_m2_m4_m11_m12_logistics.py`, `backend/app/db/{base,types}.py`, `backend/app/models/logistics.py`: Added `return_trips`, `consignments`, `trip_assignments`, `pod_records`, `escrow_ledger`, `hub_scans` with dual-dialect PostGIS (`Geometry SRID=4326` + `GIST` indexes on PostgreSQL) and SQLite test support.
+  - `backend/app/services/{geo,pricing,optimizer,state_machine,realtime,escrow}.py`: Implemented OSRM highway routing + precision-5 polyline encoder/decoder, PostGIS `ST_Buffer(15km)` + `ST_Contains` corridor pruning, marginal detour pricing, Google OR-Tools `pywrapcp` PDPTW solver (`<200ms`), strict shipment state machine, Redis `GEOADD` + WebSocket hub, and idempotent escrow ledger.
+  - `backend/app/api/v1/{consignments,trips,ws,admin,payments,hub,bot}.py`, `backend/app/schemas/{consignment,trip}.py`, `backend/app/seed.py`, `backend/Dockerfile`, `backend/README.md`: Implemented all remaining `API_CONTRACTS.md` endpoints (`quote`, `consignments`, `my`, `track`, `trips/match`, `accept` with `FOR UPDATE` + partial `consignment_ids`, `decline`, `location`, `pickup-verify`, `deliver-verify`, `WS /ws/track/{trip_id}`), Admin Control Tower APIs (`/admin/drivers`, `/admin/control-tower`, `/admin/consignments/{id}/reassign`), Module 11 Escrow webhook + GST invoice summary, and Module 12 Micro-Hub scans + signed Bot fallback webhook.
+  - `backend/tests/test_{m2_geospatial,m3_ortools_locking,m4_lifecycle_otp_pod,m7_realtime_ws,m10_m11_m12}.py`: Added comprehensive test suite (`25 passed`).
+- **Contract Impact:** Implements 100% of `API_CONTRACTS.md` Sections 3A, A2, 3B, 3C, 4, and 5, plus Module 10/11/12 backend routes (`/admin/*`, `/payments/*`, `/hub/*`, `/bot/webhook`).
+- **Action needed:**
+  - **Suyash:** Once PRs merge, switch `NEXT_PUBLIC_USE_MOCK_API=false` against `http://localhost:8000`; `/api/v1/consignments/my`, `/api/v1/consignments/{id}/track` (`trip_id` + `route_polyline`), `/api/v1/uploads`, `/api/v1/trips/{id}/accept` (`consignment_ids`), and `WS /ws/track/{trip_id}` are all live.
+  - **Monika:** Run `cd backend && pip install -r requirements.txt && alembic upgrade head && python -m app.seed && pytest -v`; wire `infra/docker-compose.yml` using `backend/Dockerfile`, `postgis/postgis:16-3.4` (`5432`), and `redis:7-alpine` (`6379`). Invoice UI can consume `GET /api/v1/payments/consignments/{id}/invoice` and Hub PWA can consume `POST /api/v1/hub/scans`.
 
 ### [2026-12-09] — Section A2: File Uploads (`POST /api/v1/uploads`)
 - **What Changed:** Added `backend/app/services/uploads.py`, `backend/app/api/v1/uploads.py`, `GET /uploads/{prefix}/{filename}` in `main.py`, `backend/.gitignore`, and `tests/test_uploads.py`. Validates 5 MB max size and magic bytes (JPEG/PNG/PDF only, ignoring spoofed extensions), saves with random UUID filenames, and returns `{url}`.

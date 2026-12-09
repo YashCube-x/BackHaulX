@@ -1,0 +1,176 @@
+"""Escrow ledger, idempotent payment webhooks, and GST/Trip invoice summary (Module 11)."""
+
+import hashlib
+import hmac
+import json
+from typing import Any
+
+from fastapi import APIRouter, Depends, Header, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.core.security import get_current_user, require_roles
+from app.db.base import EscrowEventType, SettlementStatus, UserRole
+from app.db.session import get_db
+from app.models.logistics import Consignment, EscrowLedgerEntry, PodRecord, ReturnTrip
+from app.models.user import User
+from app.services.escrow import record_escrow_event
+
+router = APIRouter(prefix="/payments", tags=["Payments"])
+
+
+class PaymentWebhookPayload(BaseModel):
+    """RazorpayX / escrow sandbox callback payload."""
+
+    idempotency_key: str = Field(..., min_length=4, max_length=128)
+    event_type: EscrowEventType
+    amount_inr: float = Field(..., gt=0)
+    consignment_id: int | None = None
+    trip_id: int | None = None
+    user_id: int | None = None
+    gateway_ref: str | None = None
+
+
+@router.get("/ledger")
+async def get_ledger(
+    current_user: User = Depends(
+        require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.DRIVER, UserRole.ADMIN)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """Return escrow ledger entries scoped to the current user (or all for ADMIN)."""
+    stmt = select(EscrowLedgerEntry).order_by(EscrowLedgerEntry.created_at.desc())
+    if current_user.role != UserRole.ADMIN:
+        stmt = stmt.where(EscrowLedgerEntry.user_id == current_user.id)
+    res = await db.execute(stmt)
+    return [
+        {
+            "id": e.id,
+            "consignment_id": e.consignment_id,
+            "trip_id": e.trip_id,
+            "user_id": e.user_id,
+            "event_type": e.event_type.value,
+            "amount_inr": e.amount_inr,
+            "gateway_ref": e.gateway_ref,
+            "status": e.status,
+            "created_at": e.created_at.isoformat(),
+        }
+        for e in res.scalars().all()
+    ]
+
+
+@router.post("/webhook")
+async def payment_webhook(
+    request: Request,
+    x_backhaulx_signature: str | None = Header(default=None),
+    x_razorpay_signature: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Idempotent sandbox payment/payout webhook verifying HMAC-SHA256 signature."""
+    raw_body = await request.body()
+    settings = get_settings()
+    provided_sig = x_backhaulx_signature or x_razorpay_signature
+    if not provided_sig:
+        raise AppError(401, "MISSING_WEBHOOK_SIGNATURE", "Missing payment webhook signature.")
+
+    expected_sig = hmac.new(
+        settings.payment_webhook_secret.encode("utf-8"),
+        raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(provided_sig.strip(), expected_sig):
+        raise AppError(401, "INVALID_WEBHOOK_SIGNATURE", "Invalid payment webhook signature.")
+
+    try:
+        payload = PaymentWebhookPayload.model_validate(json.loads(raw_body.decode("utf-8")))
+    except Exception as exc:
+        raise AppError(422, "VALIDATION_ERROR", f"Invalid webhook payload: {exc}") from exc
+
+    entry, created = await record_escrow_event(
+        db,
+        event_type=payload.event_type,
+        amount_inr=payload.amount_inr,
+        consignment_id=payload.consignment_id,
+        trip_id=payload.trip_id,
+        user_id=payload.user_id,
+        idempotency_key=payload.idempotency_key,
+        gateway_ref=payload.gateway_ref,
+    )
+    if created and payload.consignment_id is not None:
+        cons_res = await db.execute(
+            select(Consignment).where(Consignment.id == payload.consignment_id)
+        )
+        consignment = cons_res.scalar_one_or_none()
+        if consignment is not None:
+            if payload.event_type == EscrowEventType.DRIVER_ADVANCE_60:
+                consignment.settlement_status = SettlementStatus.ADVANCE_PAID
+            elif payload.event_type == EscrowEventType.DRIVER_SETTLEMENT_40:
+                consignment.settlement_status = SettlementStatus.SETTLED
+    await db.commit()
+
+    return {
+        "status": "processed" if created else "duplicate_ignored",
+        "ledger_id": entry.id,
+        "idempotency_key": entry.idempotency_key,
+    }
+
+
+@router.get("/consignments/{id}/invoice")
+async def get_consignment_invoice(
+    id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Return structured GST & Trip Invoice summary for Module 11 Invoice UI."""
+    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    consignment = res.scalar_one_or_none()
+    if consignment is None:
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
+
+    trip: ReturnTrip | None = None
+    if consignment.assigned_trip_id is not None:
+        t_res = await db.execute(
+            select(ReturnTrip).where(ReturnTrip.id == consignment.assigned_trip_id)
+        )
+        trip = t_res.scalar_one_or_none()
+
+    is_owner = consignment.shipper_id == current_user.id
+    is_assigned_driver = trip is not None and trip.driver_id == current_user.id
+    if current_user.role != UserRole.ADMIN and not (is_owner or is_assigned_driver):
+        raise AppError(403, "FORBIDDEN", "You do not have access to this invoice.")
+
+    pod_res = await db.execute(
+        select(PodRecord).where(PodRecord.consignment_id == consignment.id)
+    )
+    pod = pod_res.scalar_one_or_none()
+
+    total_inr = round(consignment.offered_rate, 2)
+    base_taxable_inr = round(total_inr / 1.18, 2)
+    gst_amount_inr = round(total_inr - base_taxable_inr, 2)
+    cgst_inr = round(gst_amount_inr / 2.0, 2)
+    sgst_inr = round(gst_amount_inr - cgst_inr, 2)
+
+    return {
+        "invoice_number": f"BHX-INV-{consignment.id:06d}",
+        "sac_code": "996511",
+        "consignment_id": consignment.id,
+        "title": consignment.title,
+        "status": consignment.status.value,
+        "settlement_status": consignment.settlement_status.value,
+        "pickup_name": consignment.pickup_name,
+        "dropoff_name": consignment.dropoff_name,
+        "weight_kg": consignment.weight_kg,
+        "market_benchmark_inr": consignment.market_rate_inr,
+        "savings_inr": round(max(0.0, consignment.market_rate_inr - total_inr), 2),
+        "taxable_amount_inr": base_taxable_inr,
+        "cgst_9_pct_inr": cgst_inr,
+        "sgst_9_pct_inr": sgst_inr,
+        "total_invoice_inr": total_inr,
+        "trip_id": consignment.assigned_trip_id,
+        "pod_photo_url": pod.pod_photo_url if pod else None,
+        "delivered_at": pod.delivered_at.isoformat() if (pod and pod.delivered_at) else None,
+        "issued_at": consignment.created_at.isoformat(),
+    }
