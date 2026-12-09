@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-08] — Contract PR: uploads, trip_id on track, stop coords, partial accept
+- What Changed: `API_CONTRACTS.md` only (additive): `POST /api/v1/uploads`; `trip_id` on track response + polyline encoding; pickup/dropoff fields on `GET /consignments/my`; optional `consignment_ids` on `POST /trips/{id}/accept`.
+- Contract Impact: Additive, backward compatible. Frontend already works without them (demo data, UI blocks in live mode).
+- Action needed: Suryansh: review and implement after merge. Suyash: wire upload + trip_id once merged. Monika: add e2e for upload and partial accept after backend lands.
+
 ### [2026-12-07] — Project Kickoff & Documentation Setup
 - **What Changed:** Initialized `BackHaulX` repository structure, `PRD.md`, `MODULES.md`, `API_CONTRACTS.md`, `AGENTS.md`, and `GITHUB_WORKFLOW.md`.
 - **Contract Impact:** None (baseline contracts established).
