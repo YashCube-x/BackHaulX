@@ -83,6 +83,10 @@
   - `frontend/src/app/shipper/page.tsx`, `frontend/src/components/ShipperPortalClient.tsx`: MSME Seller Portal to post LTL consignments (`POST /api/v1/consignments`) and view active bookings + Pickup/Delivery OTPs (`GET /api/v1/consignments/my`).
 - **Contract Impact:** Strictly matches `API_CONTRACTS.md` v1.
 - **For Suryansh:** Frontend builds cleanly (`npm run build` passes). Ready to connect to live `http://localhost:8000` endpoints as Modules 1–4 come online.
+### [2026-12-08] — Contract PR: uploads, trip_id on track, stop coords, partial accept
+- What Changed: `API_CONTRACTS.md` only (additive): `POST /api/v1/uploads`; `trip_id` on track response + polyline encoding; pickup/dropoff fields on `GET /consignments/my`; optional `consignment_ids` on `POST /trips/{id}/accept`.
+- Contract Impact: Additive, backward compatible. Frontend already works without them (demo data, UI blocks in live mode).
+- Action needed: Suryansh: review and implement after merge. Suyash: wire upload + trip_id once merged. Monika: add e2e for upload and partial accept after backend lands.
 
 ### [2026-12-07] — Project Kickoff & Documentation Setup
 - **What Changed:** Initialized `BackHaulX` repository structure, `PRD.md`, `MODULES.md`, `API_CONTRACTS.md`, `AGENTS.md`, and `GITHUB_WORKFLOW.md`.

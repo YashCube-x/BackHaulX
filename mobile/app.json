@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "BackHaulX Driver",
+    "slug": "backhaulx-driver",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.backhaulx.driver",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "com.backhaulx.driver",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "BackHaulX streams live truck GPS coordinates during active trips for shipper tracking and geofenced OTP verification.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "BackHaulX streams background GPS telemetry while you are on an active return trip.",
+        "NSCameraUsageDescription": "BackHaulX uses the camera to capture Proof of Delivery (e-PoD) photos."
+      }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow BackHaulX Driver to stream live trip GPS telemetry."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow BackHaulX Driver to capture Proof of Delivery (e-PoD) photos."
+        }
+      ]
+    ]
+  }
+}
