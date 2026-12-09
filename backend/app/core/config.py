@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     upload_dir: str = "./uploads"
     max_upload_bytes: int = 5 * 1024 * 1024
+    redis_url: str = "redis://localhost:6379/0"
+    osrm_base_url: str = "https://router.project-osrm.org"
+    osrm_timeout_seconds: float = 5.0
+    geofence_radius_meters: float = 500.0
+    enforce_geofence: bool = False
+    bot_webhook_secret: str = "backhaulx-bot-webhook-dev-secret"
+    payment_webhook_secret: str = "backhaulx-razorpayx-dev-secret"
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://localhost:3100",

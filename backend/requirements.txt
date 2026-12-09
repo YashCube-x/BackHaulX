@@ -11,6 +11,8 @@ geoalchemy2>=0.15.0,<1.0.0
 pyjwt>=2.10.0,<3.0.0
 bcrypt>=4.2.0,<5.0.0
 python-multipart>=0.0.18,<1.0.0
+ortools>=9.11.0,<10.0.0
+redis>=5.2.0,<9.0.0
 
 # Testing
 pytest>=8.3.0,<9.0.0

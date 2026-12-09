@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.core.config import get_settings
 from app.db.base import Base
+from app.models import logistics as _logistics_models  # noqa: F401
 from app.models import user as _user_models  # noqa: F401
 
 config = context.config
