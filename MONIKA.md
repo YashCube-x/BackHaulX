@@ -19,6 +19,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — Contract PR: GET /api/v1/trips/active for driver active-trip hydration
+- What Changed: `API_CONTRACTS.md` only (additive): `GET /api/v1/trips/active` returning `null` or `{trip_id, status, origin_name, dest_name, advance_amount, google_maps_url, consignments}`.
+- Contract Impact: Additive, backward compatible.
+- Action needed: Suryansh: implement `GET /api/v1/trips/active` after merge. Suyash: wire `GET /api/v1/trips/active` + double-tap Accept guard in Driver PWA. Monika: add e2e verifying driver accepted load persists across reload.
+
 ### [2026-12-08] — Contract PR: uploads, trip_id on track, stop coords, partial accept
 - What Changed: `API_CONTRACTS.md` only (additive): `POST /api/v1/uploads`; `trip_id` on track response + polyline encoding; pickup/dropoff fields on `GET /consignments/my`; optional `consignment_ids` on `POST /trips/{id}/accept`.
 - Contract Impact: Additive, backward compatible. Frontend already works without them (demo data, UI blocks in live mode).

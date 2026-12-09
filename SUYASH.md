@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — Contract PR: GET /api/v1/trips/active for driver active-trip hydration
+- What Changed: `API_CONTRACTS.md` only (additive): `GET /api/v1/trips/active` returning `null` or `{trip_id, status, origin_name, dest_name, advance_amount, google_maps_url, consignments}`.
+- Contract Impact: Additive, backward compatible.
+- Action needed: Suyash: after contract + backend PRs merge, update `DriverContext.tsx` / `driver/PageClient.tsx` / `driver/trips/PageClient.tsx` / `lib/api.ts` to disable Accept while in-flight, not wipe `ACCEPTED` on `409`, hydrate active trip from `GET /api/v1/trips/active`, and display accepted loads on `/driver/trips`. Suryansh: implement `GET /api/v1/trips/active`. Monika: add e2e for accept + reload persistence.
+
 ### [2026-12-09] — Infra note: shared Neon Postgres (no code change)
 - What Changed: nothing in the repo. Local `backend/.env` now points `DATABASE_URL` at a Neon project (Singapore, PostGIS 3.6). Migrations 0001–0002 + `python -m app.seed` ran fine against it; login and quote verified.
 - Contract Impact: None
