@@ -517,3 +517,78 @@ async def test_active_trip_blocks_rematch_and_cancel_cleans_assignment(
     )
     assert active_after.status_code == 200
     assert active_after.json() is None
+
+
+def test_tier_a_pricing_and_unprofitable_detour_exclusion() -> None:
+    from app.services.pricing import compute_consignment_quote
+
+    # LCV vs HCV benchmark tiers & distance taper
+    small_short = compute_consignment_quote(
+        origin_lat=27.1767, origin_lon=78.0081,
+        dest_lat=26.4499, dest_lon=80.3319,
+        weight_kg=500, road_km=280.0,
+    )
+    long_haul = compute_consignment_quote(
+        origin_lat=28.5355, origin_lon=77.2732,
+        dest_lat=19.9615, dest_lon=73.7485,
+        weight_kg=500, road_km=1120.0,
+    )
+    assert small_short.pooled_rate_inr < small_short.market_rate_inr
+    assert (long_haul.pooled_rate_inr / 1120.0) < (small_short.pooled_rate_inr / 280.0)
+
+    # Unprofitable off-highway detour (~100 km extra detour = >₹1,500 cost) for ₹450 load must be dropped
+    now = datetime.now(timezone.utc)
+    losing = Consignment(
+        id=201,
+        shipper_id=1,
+        title="Low-Value Off-Route Load",
+        weight_kg=400,
+        pickup_name="Far Off-Highway",
+        pickup_lat=27.70,
+        pickup_lon=78.90,
+        dropoff_name="Far Off-Highway Drop",
+        dropoff_lat=27.50,
+        dropoff_lon=79.40,
+        window_start=now,
+        window_end=now + timedelta(hours=8),
+        market_rate_inr=1400.0,
+        offered_rate=450.0,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp="1111",
+        delivery_otp="2222",
+        settlement_status=SettlementStatus.PENDING,
+    )
+    profitable = Consignment(
+        id=202,
+        shipper_id=1,
+        title="On-Corridor Load",
+        weight_kg=400,
+        pickup_name="Firozabad",
+        pickup_lat=27.1591,
+        pickup_lon=78.3957,
+        dropoff_name="Etawah",
+        dropoff_lat=26.7855,
+        dropoff_lon=79.0215,
+        window_start=now,
+        window_end=now + timedelta(hours=8),
+        market_rate_inr=3600.0,
+        offered_rate=2200.0,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp="3333",
+        delivery_otp="4444",
+        settlement_status=SettlementStatus.PENDING,
+    )
+    res = solve_pdptw_bundle(
+        origin_name="Agra",
+        origin_lat=27.1767,
+        origin_lon=78.0081,
+        dest_name="Kanpur",
+        dest_lat=26.4499,
+        dest_lon=80.3319,
+        vehicle_capacity_kg=5000,
+        deadline_minutes=600,
+        baseline_distance_km=285.0,
+        candidates=[losing, profitable],
+    )
+    assert [c.id for c in res.selected_consignments] == [202]
+    assert res.net_profit > 0

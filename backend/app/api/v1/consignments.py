@@ -37,7 +37,7 @@ from app.schemas.consignment import (
     QuoteResponse,
 )
 from app.services.escrow import record_escrow_event
-from app.services.geo import encode_polyline, haversine_m
+from app.services.geo import encode_polyline, fetch_osrm_route, haversine_m
 from app.services.pricing import compute_consignment_quote
 from app.services.realtime import realtime_hub
 from app.services.state_machine import ensure_consignment_transition
@@ -87,13 +87,17 @@ def _to_summary(item: Consignment) -> ConsignmentSummary:
 
 @router.post("/quote", response_model=QuoteResponse)
 async def get_quote(body: QuoteRequest) -> QuoteResponse:
-    """Return instant market vs BackHaulX pooled quote (API_CONTRACTS.md 3B)."""
+    """Return instant pooled vs market quote using cached OSRM road distance."""
+    route = await fetch_osrm_route(
+        [(body.origin_lat, body.origin_lon), (body.dest_lat, body.dest_lon)]
+    )
     quote = compute_consignment_quote(
         origin_lat=body.origin_lat,
         origin_lon=body.origin_lon,
         dest_lat=body.dest_lat,
         dest_lon=body.dest_lon,
         weight_kg=body.weight_kg,
+        road_km=route.distance_km,
     )
     return QuoteResponse(
         market_rate_inr=quote.market_rate_inr,
@@ -111,12 +115,16 @@ async def create_consignment(
     db: AsyncSession = Depends(get_db),
 ) -> CreateConsignmentResponse:
     """Book a new LTL consignment and lock shipper escrow."""
+    route = await fetch_osrm_route(
+        [(body.pickup_lat, body.pickup_lon), (body.dropoff_lat, body.dropoff_lon)]
+    )
     quote = compute_consignment_quote(
         origin_lat=body.pickup_lat,
         origin_lon=body.pickup_lon,
         dest_lat=body.dropoff_lat,
         dest_lon=body.dropoff_lon,
         weight_kg=body.weight_kg,
+        road_km=route.distance_km,
     )
     consignment = Consignment(
         shipper_id=current_user.id,

@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Module 3: Tier A Pricing (LCV/ICV/HCV Benchmarks, Tapered Slabs, Profit-Aware OR-Tools)
+- What Changed: `backend/app/services/pricing.py`, `backend/app/services/optimizer.py`, `backend/app/api/v1/consignments.py`, `backend/app/api/v1/trips.py`, `backend/tests/test_m3_ortools_locking.py` (`32 passed` in `pytest`).
+- Contract Impact: None (`QuoteResponse` and `TripEconomics` schemas unchanged).
+- Action needed: None
+
 ### [2026-12-10] — Modules 1–4, 7, 10–12: Corridor/direction matching, `/admin` auto-sync & backend hardening
 - What Changed: `backend/app/services/{geo,optimizer,realtime,uploads,trip_sync}.py`, `backend/app/api/v1/{auth,admin,consignments,trips,payments,uploads,bot,ws}.py`, `backend/app/core/{config,security}.py`, `backend/app/models/logistics.py`, `backend/app/schemas/auth.py`, `backend/app/main.py`, `backend/app/seed.py`, `backend/alembic/versions/0003_m3_trip_detour_km.py`, `backend/tests/*`, `frontend/src/app/admin/page.tsx` (`31 passed` in `pytest`, `eslint` + `next build` clean).
 - Contract Impact: Additive auth endpoints (`GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`) and signed/auth protection on `GET /uploads/{prefix}/{filename}` proposed in `suryansh/contract-auth-session` (merge contract PR first).

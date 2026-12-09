@@ -40,6 +40,7 @@ from app.services.geo import (
     prune_corridor_consignments,
 )
 from app.services.optimizer import solve_pdptw_bundle
+from app.services.pricing import compute_detour_cost_inr
 from app.services.realtime import realtime_hub
 from app.services.trip_sync import record_trip_location
 
@@ -135,9 +136,13 @@ async def match_return_trip(
         candidates=candidates,
     )
 
-    # Re-fetch multi-stop route geometry when stops were matched so /track has full polyline.
+    # Re-fetch multi-stop route geometry when stops were matched so /track has full polyline
+    # and detour_km/detour_cost reflect real OSRM road distance when available.
     final_polyline = route.polyline
     final_geom_points = route.points
+    detour_km = bundle.detour_km
+    detour_cost = bundle.detour_cost
+    net_profit = bundle.net_profit
     if bundle.selected_consignments:
         stop_coords = [
             (float(step["lat"]), float(step["lon"])) for step in bundle.route_steps
@@ -146,6 +151,12 @@ async def match_return_trip(
             full_route = await fetch_osrm_route(stop_coords)
             final_polyline = full_route.polyline
             final_geom_points = full_route.points
+            if full_route.source == "osrm" and route.source == "osrm":
+                detour_km = round(max(0.0, full_route.distance_km - route.distance_km), 2)
+                detour_cost = compute_detour_cost_inr(
+                    detour_km, len(bundle.selected_consignments) * 2
+                )
+                net_profit = round(bundle.gross_billing - detour_cost, 2)
 
     matched_ids = [c.id for c in bundle.selected_consignments]
     trip = ReturnTrip(
@@ -165,9 +176,9 @@ async def match_return_trip(
         baseline_distance_km=route.distance_km,
         baseline_duration_min=route.duration_min,
         gross_billing_inr=bundle.gross_billing,
-        detour_km=bundle.detour_km,
-        detour_cost_inr=bundle.detour_cost,
-        net_profit_inr=bundle.net_profit,
+        detour_km=detour_km,
+        detour_cost_inr=detour_cost,
+        net_profit_inr=net_profit,
         advance_60_pct_inr=bundle.advance_60_pct,
         route_steps_json=json.dumps(bundle.route_steps),
         matched_consignment_ids_json=json.dumps(matched_ids),
@@ -188,8 +199,8 @@ async def match_return_trip(
         route_steps=bundle.route_steps,
         economics=TripEconomics(
             gross_billing=bundle.gross_billing,
-            detour_cost=bundle.detour_cost,
-            net_profit=bundle.net_profit,
+            detour_cost=detour_cost,
+            net_profit=net_profit,
             advance_60_pct=bundle.advance_60_pct,
         ),
     )
