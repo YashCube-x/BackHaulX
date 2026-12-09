@@ -41,13 +41,17 @@
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/auth/register` | Register user/driver/seller | Req: `{name, phone, email, password, role}` ➔ Res: `{user_id, role, access_token}` |
 | `POST` | `/api/v1/auth/login` | Login | Req: `{phone_or_email, password}` ➔ Res: `{access_token, refresh_token, user}` |
+| `GET` | `/api/v1/auth/me` | Fetch current user & live KYC status | Res: `{id, name, phone, email, role, kyc_status}` |
+| `POST` | `/api/v1/auth/refresh` | Rotate access & refresh tokens | Req: `{refresh_token}` ➔ Res: `{access_token, refresh_token, user}` |
+| `POST` | `/api/v1/auth/logout` | Revoke active access/refresh tokens | Req (optional): `{refresh_token?}` ➔ Res: `{ok: true}` |
 | `POST` | `/api/v1/drivers/kyc` | Submit Driver DL/RC | Req: `{license_no, vehicle_reg, capacity_kg, doc_url}` ➔ Res: `{kyc_status: "PENDING"}` |
 | `PATCH` | `/api/v1/admin/drivers/{id}/kyc` | Admin approve/reject | Req: `{status: "VERIFIED" \| "REJECTED"}` ➔ Res: `{driver_id, kyc_status}` |
 
 ### A2. File Uploads (`Module 1, 8`)
 | Method | Endpoint | Purpose | Key Fields |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/uploads` | Upload KYC document or e-PoD photo (multipart `file`, max 5 MB, JPEG/PNG/PDF) | Req: `multipart/form-data {file, purpose: "KYC_DOC" \| "POD_PHOTO"}` ➔ Res: `{url}` to pass as `doc_url` / `pod_photo_url` |
+| `POST` | `/api/v1/uploads` | Upload KYC document or e-PoD photo (`DRIVER`/`ADMIN`, max 5 MB, JPEG/PNG/PDF) | Req: `multipart/form-data {file, purpose: "KYC_DOC" \| "POD_PHOTO"}` ➔ Res: `{url}` to pass as `doc_url` / `pod_photo_url` |
+| `GET` | `/uploads/{prefix}/{filename}` | Fetch uploaded KYC/PoD file | Requires `Authorization: Bearer <token>` or signed `?exp=<unix>&sig=<hmac>` query params (returned by `/admin/drivers` & `/payments/consignments/{id}/invoice`) |
 
 ### B. Shipper / Customer Consignments (`Module 2, 4, 6`)
 | Method | Endpoint | Purpose | Key Fields |
