@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ScanLine, ShieldCheck, Signal, Truck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ScanLine, ShieldCheck, Signal } from "lucide-react";
 import { QuoteCalculator } from "@/components/QuoteCalculator";
 import { LandingTruck } from "@/components/LandingTruck";
 import { CountUp, Reveal, Stagger, StaggerItem, WordReveal } from "@/components/motion/primitives";
 import { HoverLift } from "@/components/motion/HoverLift";
 import { CorridorAnimated } from "@/components/motion/CorridorAnimated";
-import { ContainerArt, PlaneArt, RoadArt, ShipArt, TruckArt } from "@/components/landing/Art";
+import { BoxesArt, ContainerArt, PlaneArt, RoadArt, ShipArt, TruckArt } from "@/components/landing/Art";
+import { BoxIcon } from "@/components/landing/Art";
 import { Ribbon } from "@/components/landing/Ribbon";
 import { TrackWidget } from "@/components/landing/TrackWidget";
 import { FactSlider } from "@/components/landing/FactSlider";
@@ -54,6 +55,7 @@ export default function HomePage() {
           <div>
             <h1 className="font-display text-4xl font-extrabold leading-[1.08] sm:text-6xl">
               <WordReveal text="Ride the empty truck already going your way." />
+              <BoxIcon className="ml-3 inline-block h-9 w-9 align-baseline sm:h-14 sm:w-14" />
             </h1>
             <Reveal delay={0.45}>
               <p className="num mt-6 text-lg font-medium tracking-wide text-neutral-800 sm:text-xl">
@@ -131,29 +133,32 @@ export default function HomePage() {
       <section aria-labelledby="promo-h" className="bg-[#FAFAF7]">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
           <Reveal y={30}>
-            <div className="relative overflow-hidden rounded-3xl bg-[#111111] text-[#FAFAF7]">
-              <div aria-hidden className="absolute inset-y-0 right-0 hidden w-1/2 bg-[radial-gradient(circle_at_70%_50%,#F5C40033,transparent_65%)] md:block" />
-              <div className="relative grid items-center gap-8 p-8 sm:p-12 md:grid-cols-[1.1fr_0.9fr]">
-                <div>
-                  <div className="mb-6 flex items-center gap-3" aria-hidden>
-                    <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5C400] text-[#111111]"><Truck className="h-8 w-8" /></span>
-                    <span className="h-px w-10 bg-[#F5C400]/60" />
-                    <span className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#F5C400]/60 text-[#F5C400]"><ScanLine className="h-8 w-8" /></span>
+            <div className="relative overflow-hidden rounded-3xl bg-[#F5C400] text-[#111111]">
+              <div className="relative grid items-center gap-8 p-8 sm:p-12 md:min-h-[26rem] md:grid-cols-[1.1fr_0.9fr]">
+                <div className="relative z-10">
+                  <div className="mb-6 flex items-start" aria-hidden>
+                    <span className="h-20 w-20 overflow-hidden rounded-2xl bg-[#111111] ring-4 ring-[#FAFAF7]"><RoadArt className="h-full w-full object-cover" /></span>
+                    <svg width="56" height="64" viewBox="0 0 56 64" className="-ml-1 mt-8"><path d="M0 2h28a12 12 0 0 1 12 12v40h16" fill="none" stroke="#111111" strokeWidth="2" /></svg>
+                    <span className="mt-12 h-20 w-20 overflow-hidden rounded-2xl bg-[#FAFAF7] ring-4 ring-[#FAFAF7]"><BoxesArt className="h-full w-full object-cover" /></span>
                   </div>
                   <h2 id="promo-h" className="font-display text-3xl font-extrabold leading-tight sm:text-4xl">
                     Effortless delivery with our logistics solutions
                   </h2>
-                  <p className="mt-4 max-w-md text-sm text-white/70">
+                  <p className="mt-4 max-w-sm text-sm text-[#111111]/75">
                     Questions during a trip? Our team is on call and replies fast, so a missed pickup never turns into a missed delivery.
                   </p>
                   <Link
                     href="/#track"
-                    className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#111111] transition active:scale-95 hover:bg-[#F5C400]"
+                    className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#111111] transition active:scale-95 hover:bg-[#111111] hover:text-[#F5C400]"
                   >
                     Quick response <ArrowUpRight className="h-4 w-4" />
                   </Link>
                 </div>
-                <ShipArt className="w-full rounded-2xl" />
+                <div aria-hidden className="relative mx-auto aspect-square w-full max-w-sm md:absolute md:-bottom-14 md:right-6 md:mx-0 md:w-[24rem] md:max-w-none">
+                  <div className="absolute inset-0 overflow-hidden rounded-full bg-[#111111] ring-8 ring-[#FAFAF7]/40">
+                    <ShipArt className="absolute inset-0 h-full w-full" />
+                  </div>
+                </div>
               </div>
             </div>
           </Reveal>

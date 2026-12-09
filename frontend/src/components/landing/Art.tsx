@@ -99,7 +99,7 @@ export function RoadArt({ className }: { className?: string }) {
 export function ShipArt({ className }: { className?: string }) {
   const colors = [Y, "#FAFAF7", "#8a6f00", Y, "#d9d9d4", Y];
   return (
-    <svg viewBox="0 0 320 240" className={className} aria-hidden>
+    <svg viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden>
       <rect width="320" height="240" fill="#1d1d1d" />
       <path d="M0 168q40-14 80 0t80 0 80 0 80 0v72H0z" fill="#262626" />
       {[0, 1, 2].map((r) =>
@@ -156,6 +156,17 @@ export function BoxesArt({ className }: { className?: string }) {
       {box(176, 128, 92, 68, "c")}
       {box(300, 150, 84, 62, "d")}
       {box(220, 70, 76, 58, "e")}
+    </svg>
+  );
+}
+
+export function BoxIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden>
+      <path d="M32 6l24 11v30L32 58 8 47V17z" fill="#D9A864" />
+      <path d="M32 6l24 11-24 11L8 17z" fill="#E8BE82" />
+      <path d="M32 28v30" stroke="#B98544" strokeWidth="3" />
+      <path d="M20 12l24 11v10l-6-3V26L14 15z" fill="#B98544" opacity="0.55" />
     </svg>
   );
 }
