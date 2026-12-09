@@ -1,17 +1,32 @@
 # SUYASH.md — Frontend, Mobile App & UI/UX Changelog
 
 **Developer:** Suyash  
-**Owned Modules:** Module 5 (Web Shell & Design System), Module 6 (Customer/Seller Web), Module 8 (React Native Expo Driver App), Module 9 (Live Tracking `/track/[id]`), Module 11 UI (Invoice PDF UI), Module 12 UI (Micro-Hub PWA `/hub`).
+**Owned Modules:** Module 5 (Web Shell & Design System), Module 6 (Customer/Seller Web), Module 8 (React Native Expo Driver App), Module 9 (Live Tracking `/track/[id]`) (Module 11 UI and Module 12 UI moved to Monika).
 
 ---
 
 ## Current Status
-- **Active Phase:** Phase 1–2 — Modules 5 & 6 (`frontend/`) and Module 8 (`mobile/`) styled with Rapido-inspired Yellow & White aesthetic, Demo Mode ON by default, and verified against `API_CONTRACTS.md`.
+- **Active Phase (2026-12-08):** Landing redesign + Driver **PWA** (`/driver`) + 3D truck load planner (Three.js). PWA-first: `mobile/` (Expo) is paused. Earlier phases: Phase 1–2 — Modules 5 & 6 (`frontend/`) and Module 8 (`mobile/`) styled with Rapido-inspired Yellow & White aesthetic, Demo Mode ON by default, and verified against `API_CONTRACTS.md`.
 - **Next Up:** Module 9 (Live Tracking `/track/[id]`) and integration against live FastAPI + WebSocket endpoints.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-08] — UI/UX redesign: landing, Driver PWA, 3D truck load planner (Modules 5, 6, 8)
+- **What Changed:**
+  - Stitch project "BackHaulX — Landing + Driver PWA" (design system "BackHaulX Highway": signal yellow #F5C400, ink #111, Bricolage Grotesque / Inter / JetBrains Mono). Screens: landing, driver home, truck load planner.
+  - `frontend/src/app/(site)/` route group (landing, `/login`, `/register`, `/shipper`) with Navbar + footer; `frontend/src/app/driver/` is the PWA shell (no site navbar): Home, Trips (3D planner), Earnings, Profile, 4-tab bottom nav, pull-to-refresh.
+  - PWA: `src/app/manifest.ts`, `public/sw.js` (shell cache, never caches `/api/*`), `public/icons/*`, `components/PwaRegister.tsx` (production only).
+  - 3D: `components/truck/TruckLoad3D.tsx` (react-three-fiber + drei), `TruckLoadPlanner.tsx`, `lib/loadPlanner.ts` (6 bays: L1-L3 lower 3,600 kg each, U1-U3 upper 2,400 kg each; best-fit, heavy low, split, never overfills).
+  - 3D truck model upgraded: `components/truck/TruckModel.tsx` (rounded cab, windshield, grille, headlights, mirrors, exhaust, tyres with rims, fuel tank, framed container, contact shadow) + `truckConstants.ts`. Pure Three.js geometry, no external model or CDN.
+  - `lib/api.ts`: added mock handlers for `matchTrip` / `acceptTrip` / `declineTrip` (shapes exactly as `API_CONTRACTS.md`).
+- **Contract Impact:** None changed. Compartment layout is client-side only. **Gap:** driver choosing a subset of a matched bundle is not in the contract (`/trips/{id}/accept` accepts the whole bundle). In live mode the UI blocks partial accept; in demo mode it is allowed.
+- **Action needed:**
+  - Suryansh: decide whether `POST /api/v1/trips/{trip_id}/accept` should take optional `consignment_ids: number[]` for partial pickup (contract PR first). Also expose loaded cargo per trip if the 3D view should show real booked weight (today it is demo data in `lib/driverMock.ts`).
+  - Monika: e2e targets are `/`, `/driver` (broadcast, Accept), `/driver/trips` (tick loads, Confirm). CI: `npm run build` in `frontend/` passes; `npx eslint src` has 4 `react-hooks/set-state-in-effect` errors (Navbar, QuoteCalculator, ShipperPortalClient, driver profile): known tech debt, not blocking.
+  - Suyash: Module 9 `/track/[id]` is next; `mobile/` stays paused.
+
 
 ### [2026-12-08] — Team onboarding: Monika joined
 - **What Changed:** Module 11 UI (Invoice PDF) and Module 12 UI (`/hub` PWA) moved from Suyash to Monika. `AGENTS.md` now covers 3 developers + git rules.

@@ -224,11 +224,11 @@ export function ShipperPortalClient() {
       {/* Header */}
       <div className="mb-8 flex flex-col justify-between gap-4 border-b border-[#E2E8F0] pb-6 sm:flex-row sm:items-end">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF9C3] px-3 py-1 text-xs font-bold text-[#111827] ring-1 ring-[#F9C935]/60">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF6CC] px-3 py-1 text-xs font-bold text-[#111111] ring-1 ring-[#F5C400]/60">
             <Package className="h-3.5 w-3.5" />
             MSME Shipper Portal
           </span>
-          <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-[#111827] sm:text-3xl">
+          <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-[#111111] sm:text-3xl">
             Post LTL Consignments &amp; Manage OTPs
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -242,14 +242,14 @@ export function ShipperPortalClient() {
             <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
               Active Loads
             </div>
-            <div className="font-mono text-xl font-black text-[#111827] tabular-nums">
+            <div className="font-mono text-xl font-black text-[#111111] tabular-nums">
               {activeCount}
             </div>
           </div>
           <button
             type="button"
             onClick={() => void fetchBookings()}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#111827] shadow-xs hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-semibold text-[#111111] shadow-xs hover:bg-slate-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loadingList ? "animate-spin" : ""}`}
@@ -264,11 +264,11 @@ export function ShipperPortalClient() {
         <section className="lg:col-span-5">
           <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm">
             <div className="mb-5 flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F9C935] text-[#111827] shadow-xs">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5C400] text-[#111111] shadow-xs">
                 <PlusCircle className="h-5 w-5" />
               </span>
               <div>
-                <h2 className="text-base font-extrabold text-[#111827]">
+                <h2 className="text-base font-extrabold text-[#111111]">
                   New LTL Consignment
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -296,7 +296,7 @@ export function ShipperPortalClient() {
                     <div className="text-[10px] font-bold uppercase text-slate-500">
                       Pickup OTP
                     </div>
-                    <div className="font-mono text-lg font-black tracking-widest text-[#111827]">
+                    <div className="font-mono text-lg font-black tracking-widest text-[#111111]">
                       {createdBanner.pickup_otp}
                     </div>
                   </div>
@@ -304,7 +304,7 @@ export function ShipperPortalClient() {
                     <div className="text-[10px] font-bold uppercase text-slate-500">
                       Delivery OTP
                     </div>
-                    <div className="font-mono text-lg font-black tracking-widest text-[#111827]">
+                    <div className="font-mono text-lg font-black tracking-widest text-[#111111]">
                       {createdBanner.delivery_otp}
                     </div>
                   </div>
@@ -327,7 +327,7 @@ export function ShipperPortalClient() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Leather Footwear Cartons (45 Boxes)"
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-sm text-[#111827] placeholder:text-slate-400 focus:border-[#F9C935] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F9C935]/40"
+                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2.5 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
                 />
               </div>
 
@@ -346,14 +346,14 @@ export function ShipperPortalClient() {
                   required
                   value={weightKg}
                   onChange={(e) => setWeightKg(Number(e.target.value))}
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 font-mono text-sm font-bold text-[#111827] focus:border-[#F9C935] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F9C935]/40"
+                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2.5 font-mono text-sm font-bold text-[#111111] focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
                 />
               </div>
 
               {/* Pickup */}
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] p-3.5">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#111827]">
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#111111]">
                     <MapPin className="h-3.5 w-3.5 text-slate-500" />
                     Pickup Location
                   </span>
@@ -362,7 +362,7 @@ export function ShipperPortalClient() {
                     onChange={(e) =>
                       handlePickupHubSelect(Number(e.target.value))
                     }
-                    className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#111827]"
+                    className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#111111]"
                   >
                     {CITY_HUBS.map((hub, idx) => (
                       <option key={hub.name} value={idx}>
@@ -377,7 +377,7 @@ export function ShipperPortalClient() {
                   value={pickupName}
                   onChange={(e) => setPickupName(e.target.value)}
                   placeholder="Factory / Warehouse address"
-                  className="mb-2 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#111827]"
+                  className="mb-2 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#111111]"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -402,9 +402,9 @@ export function ShipperPortalClient() {
               </div>
 
               {/* Dropoff */}
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] p-3.5">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#111827]">
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#111111]">
                     <MapPin className="h-3.5 w-3.5 text-amber-500" />
                     Dropoff Location
                   </span>
@@ -413,7 +413,7 @@ export function ShipperPortalClient() {
                     onChange={(e) =>
                       handleDropoffHubSelect(Number(e.target.value))
                     }
-                    className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#111827]"
+                    className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#111111]"
                   >
                     {CITY_HUBS.map((hub, idx) => (
                       <option key={hub.name} value={idx}>
@@ -428,7 +428,7 @@ export function ShipperPortalClient() {
                   value={dropoffName}
                   onChange={(e) => setDropoffName(e.target.value)}
                   placeholder="Receiver / Industrial Area"
-                  className="mb-2 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#111827]"
+                  className="mb-2 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#111111]"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -464,7 +464,7 @@ export function ShipperPortalClient() {
                     required
                     value={windowStart}
                     onChange={(e) => setWindowStart(e.target.value)}
-                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111827]"
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-2.5 py-1.5 text-xs text-[#111111]"
                   />
                 </div>
                 <div>
@@ -477,7 +477,7 @@ export function ShipperPortalClient() {
                     required
                     value={windowEnd}
                     onChange={(e) => setWindowEnd(e.target.value)}
-                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111827]"
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-2.5 py-1.5 text-xs text-[#111111]"
                   />
                 </div>
               </div>
@@ -504,7 +504,7 @@ export function ShipperPortalClient() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#F9C935] px-4 py-3 text-sm font-extrabold text-[#111827] shadow-xs transition-colors hover:bg-[#FFCA20] disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#F5C400] px-4 py-3 text-sm font-extrabold text-[#111111] shadow-xs transition-colors hover:bg-[#E6B800] disabled:opacity-60"
               >
                 {submitting
                   ? "Posting Consignment..."
@@ -519,7 +519,7 @@ export function ShipperPortalClient() {
           <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm">
             <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
-                <h2 className="text-base font-extrabold text-[#111827]">
+                <h2 className="text-base font-extrabold text-[#111111]">
                   My Consignments &amp; Verification OTPs
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -528,7 +528,7 @@ export function ShipperPortalClient() {
                 </p>
               </div>
 
-              <div className="inline-flex rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+              <div className="inline-flex rounded-full border border-[#E2E8F0] bg-[#FAFAF7] p-1">
                 {(["ALL", "ACTIVE", "DELIVERED"] as const).map((tab) => (
                   <button
                     key={tab}
@@ -536,8 +536,8 @@ export function ShipperPortalClient() {
                     onClick={() => setFilterTab(tab)}
                     className={`rounded-full px-3.5 py-1 text-xs font-bold transition-colors ${
                       filterTab === tab
-                        ? "bg-[#111827] text-white shadow-xs"
-                        : "text-slate-600 hover:text-[#111827]"
+                        ? "bg-[#111111] text-white shadow-xs"
+                        : "text-slate-600 hover:text-[#111111]"
                     }`}
                   >
                     {tab === "ALL"
@@ -555,14 +555,14 @@ export function ShipperPortalClient() {
                 {[1, 2, 3].map((n) => (
                   <div
                     key={n}
-                    className="h-28 animate-pulse rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                    className="h-28 animate-pulse rounded-2xl border border-[#E2E8F0] bg-[#FAFAF7]"
                   />
                 ))}
               </div>
             ) : filteredConsignments.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 py-12 text-center">
                 <Package className="mx-auto h-8 w-8 text-slate-400" />
-                <p className="mt-2 text-sm font-bold text-[#111827]">
+                <p className="mt-2 text-sm font-bold text-[#111111]">
                   No consignments in this view
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
@@ -574,7 +574,7 @@ export function ShipperPortalClient() {
                 {filteredConsignments.map((item) => (
                   <article
                     key={item.id}
-                    className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 transition-colors hover:border-slate-300"
+                    className="rounded-2xl border border-[#E2E8F0] bg-[#FAFAF7] p-4 transition-colors hover:border-slate-300"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
@@ -584,19 +584,19 @@ export function ShipperPortalClient() {
                           </span>
                           <StatusBadge status={item.status} />
                           {item.assigned_trip_id && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF9C3] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#111827]">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF6CC] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#111111]">
                               <Truck className="h-3 w-3" />
                               Trip #{item.assigned_trip_id}
                             </span>
                           )}
                         </div>
-                        <h3 className="mt-1.5 text-sm font-extrabold text-[#111827]">
+                        <h3 className="mt-1.5 text-sm font-extrabold text-[#111111]">
                           {item.title}
                         </h3>
                       </div>
 
                       <div className="text-right">
-                        <div className="font-mono text-base font-black text-[#111827] tabular-nums">
+                        <div className="font-mono text-base font-black text-[#111111] tabular-nums">
                           ₹{item.offered_rate.toLocaleString("en-IN")}
                         </div>
                         <div className="font-mono text-xs text-slate-500 tabular-nums">
@@ -613,7 +613,7 @@ export function ShipperPortalClient() {
                             <KeyRound className="h-3 w-3 text-amber-500" />
                             Pickup OTP
                           </div>
-                          <div className="font-mono text-base font-black tracking-widest text-[#111827]">
+                          <div className="font-mono text-base font-black tracking-widest text-[#111111]">
                             {item.pickup_otp}
                           </div>
                         </div>
@@ -625,7 +625,7 @@ export function ShipperPortalClient() {
                               item.pickup_otp
                             )
                           }
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#111827]"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#111111]"
                           title="Copy Pickup OTP"
                         >
                           {copiedOtp === `p-${item.id}` ? (
@@ -642,7 +642,7 @@ export function ShipperPortalClient() {
                             <KeyRound className="h-3 w-3 text-[#10B981]" />
                             Delivery OTP
                           </div>
-                          <div className="font-mono text-base font-black tracking-widest text-[#111827]">
+                          <div className="font-mono text-base font-black tracking-widest text-[#111111]">
                             {item.delivery_otp}
                           </div>
                         </div>
@@ -654,7 +654,7 @@ export function ShipperPortalClient() {
                               item.delivery_otp
                             )
                           }
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#111827]"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#111111]"
                           title="Copy Delivery OTP"
                         >
                           {copiedOtp === `d-${item.id}` ? (
