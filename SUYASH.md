@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — UI: landing closer to reference (Module 5)
+- What Changed: `frontend/src/app/(site)/page.tsx` (box icon in hero, promo banner now brand-yellow with two linked inset images and a round ship image), `components/landing/{Ribbon,Art}.tsx` (yellow ribbon with ink text, `BoxIcon`, `ShipArt` slice fit).
+- Contract Impact: None.
+- Action needed: None
+
 ### [2026-12-09] — UI: landing redesign from reference layout, brand colors kept (Module 5)
 - What Changed: `frontend/src/app/(site)/page.tsx` (new hero + tracking widget, diagonal ribbon, value proposition, services cards, promo banner, testimonial-style slider; quote calculator, corridor, 3D truck, steps, comparison, trust kept); new `frontend/src/components/landing/{Art,Ribbon,TrackWidget,CallbackForm,FactSlider}.tsx`; new `frontend/src/components/SiteFooter.tsx` (dark footer, call-back form on `/` only); `Navbar.tsx` (centered links, outlined CTA); `(site)/layout.tsx`; `globals.css` (ribbon keyframes). Colors unchanged (yellow #F5C400, ink #111111, #FAFAF7); all art is SVG.
 - Contract Impact: None. Track widget routes to existing `/track/[id]`. Call-back form is UI only (no lead endpoint in `API_CONTRACTS.md`).
