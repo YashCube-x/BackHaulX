@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — Infra note: shared Neon Postgres (no code change)
+- What Changed: nothing in the repo. Local `backend/.env` now points `DATABASE_URL` at a Neon project (Singapore, PostGIS 3.6). Migrations 0001–0002 + `python -m app.seed` ran fine against it; login and quote verified.
+- Contract Impact: None
+- Action needed: Suryansh: Neon URL must use `postgresql+asyncpg://...?ssl=require` (asyncpg rejects `sslmode`/`channel_binding`); use the direct (non-`-pooler`) host for Alembic. Consider adding this as a comment in `backend/.env.example`. Ask Suyash privately for the shared URL and `JWT_SECRET` (never commit them).
+
 ### [2026-12-09] — Fix: #19 TruckLoad3D unmount crash, #20 driver instant-nav errors (Modules 5, 9)
 - What Changed: `frontend/src/components/truck/TruckLoad3D.tsx` (bay labels now WebGL `<Text>` instead of drei `<Html>`); `frontend/src/app/driver/**/page.tsx` split into server wrapper (`export const instant = false`) + `PageClient.tsx`; `driver/layout.tsx` also `instant = false`
 - Contract Impact: None
