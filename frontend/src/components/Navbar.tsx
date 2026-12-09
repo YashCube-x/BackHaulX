@@ -3,13 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Truck, Menu, X, LogOut, Sparkles, Radio } from "lucide-react";
+import { Truck, Menu, X, LogOut } from "lucide-react";
 import {
   AuthUser,
   clearAuthSession,
   getStoredUser,
-  isMockMode,
-  setMockMode,
 } from "@/lib/api";
 import { homeFor } from "@/lib/roles";
 
@@ -24,30 +22,19 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [demoMode, setDemoMode] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
     setUser(getStoredUser());
-    setDemoMode(isMockMode());
 
     const onAuthChange = () => setUser(getStoredUser());
-    const onMockChange = () => setDemoMode(isMockMode());
 
     window.addEventListener("backhaulx:auth-change", onAuthChange);
-    window.addEventListener("backhaulx:mock-change", onMockChange);
     return () => {
       window.removeEventListener("backhaulx:auth-change", onAuthChange);
-      window.removeEventListener("backhaulx:mock-change", onMockChange);
     };
   }, []);
-
-  const handleToggleDemo = () => {
-    const next = !demoMode;
-    setMockMode(next);
-    setDemoMode(next);
-  };
 
   const handleLogout = () => {
     clearAuthSession();
@@ -94,29 +81,6 @@ export function Navbar() {
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
-          <button
-            type="button"
-            onClick={handleToggleDemo}
-            title="Toggle Demo / Mock API Mode ON or OFF"
-            className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-              demoMode
-                ? "border-[#F5C400] bg-[#FFF6CC] text-[#111111] shadow-xs"
-                : "border-emerald-200 bg-emerald-50 text-emerald-800"
-            }`}
-          >
-            {demoMode ? (
-              <>
-                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                Demo data
-              </>
-            ) : (
-              <>
-                <Radio className="h-3.5 w-3.5 text-[#10B981]" />
-                Live API
-              </>
-            )}
-          </button>
-
           {user ? (
             <div className="flex items-center gap-2.5">
               <span className="rounded-full border border-[#E2E8F0] bg-[#FAFAF7] px-3.5 py-1.5 text-xs font-semibold text-[#111111]">
@@ -176,18 +140,6 @@ export function Navbar() {
                 </Link>
               ))
             )}
-            <button
-              type="button"
-              onClick={handleToggleDemo}
-              className={`flex items-center justify-between rounded-xl border px-3.5 py-2 text-xs font-bold ${
-                demoMode
-                  ? "border-[#F5C400] bg-[#FFF6CC] text-[#111111]"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
-              }`}
-            >
-              <span>Demo / Mock API Mode</span>
-              <span className="font-mono">{demoMode ? "ON" : "OFF"}</span>
-            </button>
             {user ? (
               <button
                 type="button"
