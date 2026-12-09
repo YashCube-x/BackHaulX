@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Phase 3 Live Browser Verification & Control Tower Completion on `suryansh/live-postgis-lock-fix` (`0` page/console errors in Chromium E2E)
-- **Next Up:** Suyash to fix live-mode `saveAuthSession` in `frontend/src/lib/api.ts` + wire uploads/`trip_id`/`consignment_ids`; Monika to add `infra/docker-compose.yml`, `/hub`, `/invoice`, and `e2e/`.
+- **Active Phase:** Module 3 active-trip hydration & idempotent accept on `suryansh/m3-active-trip-backend`
+- **Next Up:** Merge `suryansh/contract-active-trip` first, then `suryansh/m3-active-trip-backend`, then Suyash updates Driver PWA (`DriverContext` + Accept guard).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-09] — Module 3: GET /api/v1/trips/active & Idempotent Same-Driver Accept
+- What Changed: `backend/app/api/v1/trips.py`, `backend/app/schemas/trip.py`, `backend/tests/test_m3_ortools_locking.py` (added `GET /api/v1/trips/active` returning active `ASSIGNED`/`IN_PROGRESS` trip + loads or `null`; made `POST /api/v1/trips/{trip_id}/accept` idempotent when the same driver re-submits an already-assigned trip).
+- Contract Impact: Implements additive `GET /api/v1/trips/active` from `suryansh/contract-active-trip` (merge contract PR first).
+- Action needed: Suyash: wire `GET /api/v1/trips/active` hydration into `DriverContext.tsx`, disable Accept while submitting in `driver/PageClient.tsx`, don't reset `ACCEPTED` on `409`, and show accepted loads on `/driver/trips`.
 
 ### [2026-12-09] — Contract PR: GET /api/v1/trips/active for driver active-trip hydration
 - What Changed: `API_CONTRACTS.md` only (additive): `GET /api/v1/trips/active` returning `null` or `{trip_id, status, origin_name, dest_name, advance_amount, google_maps_url, consignments}`.

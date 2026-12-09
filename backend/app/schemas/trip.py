@@ -55,6 +55,18 @@ class TripAcceptResponse(BaseModel):
     google_maps_url: str
 
 
+class ActiveTripResponse(BaseModel):
+    """Driver's currently active trip and assigned loads (API_CONTRACTS.md 3C)."""
+
+    trip_id: int
+    status: str
+    origin_name: str
+    dest_name: str
+    advance_amount: float
+    google_maps_url: str
+    consignments: list[DriverConsignmentItem]
+
+
 class TripDeclineResponse(BaseModel):
     """Trip decline response (API_CONTRACTS.md 3C)."""
 

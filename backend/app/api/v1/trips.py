@@ -24,6 +24,7 @@ from app.models.logistics import Consignment, ReturnTrip, TripAssignment
 from app.models.user import User
 from app.schemas.consignment import DriverConsignmentItem
 from app.schemas.trip import (
+    ActiveTripResponse,
     TripAcceptRequest,
     TripAcceptResponse,
     TripDeclineResponse,
@@ -178,6 +179,44 @@ async def match_return_trip(
     )
 
 
+@router.get("/active", response_model=ActiveTripResponse | None)
+async def get_active_trip(
+    current_user: User = Depends(require_roles(UserRole.DRIVER)),
+    db: AsyncSession = Depends(get_db),
+) -> ActiveTripResponse | None:
+    """Return the authenticated driver's active (ASSIGNED / IN_PROGRESS) trip and loads."""
+    trip_res = await db.execute(
+        select(ReturnTrip)
+        .where(
+            ReturnTrip.driver_id == current_user.id,
+            ReturnTrip.status.in_([TripStatus.ASSIGNED, TripStatus.IN_PROGRESS]),
+        )
+        .order_by(ReturnTrip.id.desc())
+        .limit(1)
+    )
+    trip = trip_res.scalar_one_or_none()
+    if trip is None:
+        return None
+
+    cons_res = await db.execute(
+        select(Consignment)
+        .join(TripAssignment, TripAssignment.consignment_id == Consignment.id)
+        .where(TripAssignment.trip_id == trip.id)
+        .order_by(TripAssignment.sequence_order.asc(), Consignment.id.asc())
+    )
+    consignments = list(cons_res.scalars().all())
+    steps: list[dict[str, object]] = json.loads(trip.route_steps_json or "[]")
+    return ActiveTripResponse(
+        trip_id=trip.id,
+        status=trip.status.value,
+        origin_name=trip.origin_name,
+        dest_name=trip.dest_name,
+        advance_amount=trip.advance_60_pct_inr,
+        google_maps_url=_build_google_maps_url(trip, steps),
+        consignments=[_to_driver_consignment(c) for c in consignments],
+    )
+
+
 @router.post("/{trip_id}/accept", response_model=TripAcceptResponse)
 async def accept_trip(
     trip_id: int,
@@ -196,6 +235,26 @@ async def accept_trip(
         raise AppError(404, "TRIP_NOT_FOUND", "Return trip not found.", {"trip_id": trip_id})
     if trip.driver_id != current_user.id:
         raise AppError(403, "FORBIDDEN", "You do not own this return trip.")
+
+    if trip.status == TripStatus.ASSIGNED:
+        assigned_res = await db.execute(
+            select(TripAssignment.consignment_id).where(TripAssignment.trip_id == trip.id)
+        )
+        assigned_ids = set(assigned_res.scalars().all())
+        requested_set = (
+            set(body.consignment_ids)
+            if body is not None and body.consignment_ids is not None
+            else None
+        )
+        if assigned_ids and (requested_set is None or requested_set == assigned_ids):
+            steps = json.loads(trip.route_steps_json or "[]")
+            return TripAcceptResponse(
+                trip_id=trip.id,
+                status="ASSIGNED",
+                advance_amount=trip.advance_60_pct_inr,
+                google_maps_url=_build_google_maps_url(trip, steps),
+            )
+
     if trip.status != TripStatus.MATCHED:
         raise AppError(
             409,
