@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Rise, Stack, Switch } from "@/components/driver/ui";
 import { useEffect, useState } from "react";
 import { Download, LogOut } from "lucide-react";
-import { getStoredUser, isMockMode, setMockMode, clearAuthSession } from "@/lib/api";
+import { isMockMode, setMockMode, clearAuthSession } from "@/lib/api";
+import { useSessionUser } from "@/lib/useSessionUser";
 import { useDriver } from "@/components/driver/DriverContext";
 
 interface InstallEvent extends Event {
@@ -13,14 +14,14 @@ interface InstallEvent extends Event {
 
 export default function ProfilePage() {
   const { truck, online, setOnline } = useDriver();
-  const [name, setName] = useState("Rajesh Kumar");
+  const user = useSessionUser();
+  const name = user?.name ?? "Driver";
+  const kyc = user?.kyc_status ?? "PENDING";
   const [demo, setDemo] = useState(true);
   const [installEvt, setInstallEvt] = useState<InstallEvent | null>(null);
 
   useEffect(() => {
-    const u = getStoredUser();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
-    if (u?.name) setName(u.name);
     setDemo(isMockMode());
     const onPrompt = (e: Event) => {
       e.preventDefault();
@@ -39,7 +40,7 @@ export default function ProfilePage() {
         <dl className="num mt-3 space-y-2 text-sm">
           <Row label="Vehicle" value={truck.reg} />
           <Row label="Model" value={truck.model} />
-          <Row label="KYC" value="VERIFIED" />
+          <Row label="KYC" value={kyc} />
         </dl>
         <Link href="/driver/kyc" className="mt-3 flex min-h-11 items-center text-sm font-bold underline underline-offset-4">
           Update licence / RC

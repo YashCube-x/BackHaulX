@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, FileUp, Loader2 } from "lucide-react";
 import { MotionButton, Pop, Rise, Stack, press } from "@/components/driver/ui";
-import { ApiError, KycStatus, api, isMockMode } from "@/lib/api";
+import { KycStatus, api } from "@/lib/api";
 
 const field =
   "h-12 w-full rounded-lg border border-[#111111] bg-white px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#F5C400] focus:ring-offset-2";
@@ -26,18 +26,13 @@ export default function KycPage() {
     setBusy(true);
     setError(null);
     try {
-      if (!isMockMode()) {
-        // `doc_url` is required by the contract but no upload endpoint exists yet.
-        throw new ApiError(501, {
-          error_code: "UPLOAD_NOT_AVAILABLE",
-          message: "Document upload is not available on the server yet. Ask the team to add it to the API contract.",
-        });
-      }
+      // Upload first (A2), then send the returned url as `doc_url`.
+      const { url } = await api.uploadFile(doc, "KYC_DOC");
       const res = await api.submitDriverKyc({
         license_no: license.trim().toUpperCase(),
         vehicle_reg: reg.trim().toUpperCase(),
         capacity_kg: capacity,
-        doc_url: URL.createObjectURL(doc),
+        doc_url: url,
       });
       setStatus(res.kyc_status);
     } catch (err) {
