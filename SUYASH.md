@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — UI: remove Demo/Live mode toggle everywhere (Modules 5, 8)
+- What Changed: `frontend/src/components/Navbar.tsx` (desktop pill + mobile row removed), `frontend/src/app/driver/profile/PageClient.tsx` (Demo mode switch removed). No backend change. Mode is now set only by `NEXT_PUBLIC_USE_MOCK_API` (local `frontend/.env.local`, git-ignored); the offline auto-fallback in `lib/api.ts` is untouched.
+- Contract Impact: None
+- Action needed: Suryansh / Monika: to run the frontend against the live API, create `frontend/.env.local` with `NEXT_PUBLIC_USE_MOCK_API=false` and `NEXT_PUBLIC_API_URL=http://localhost:8000`; clear a stale `backhaulx_mock_mode` in localStorage if the UI still shows demo data.
+
 ### [2026-12-09] — Fix #23: driver keeps accepted trip across reload / duplicate Accept (Module 8)
 - What Changed: `frontend/src/lib/api.ts` (`getActiveTrip`, `ActiveTripResponse`); `components/driver/DriverContext.tsx` (hydrate from `GET /trips/active`, in-flight guard, 409 re-checks the server instead of wiping ACCEPTED); `app/driver/PageClient.tsx` (Accept disabled while submitting); `app/driver/trips/PageClient.tsx` (shows accepted loads); `app/driver/trip/PageClient.tsx` (loading state while hydrating)
 - Contract Impact: Uses `GET /api/v1/trips/active` (API_CONTRACTS.md 3C, PR #24 + backend PR #25)

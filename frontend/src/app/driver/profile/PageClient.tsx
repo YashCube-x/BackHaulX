@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Rise, Stack, Switch } from "@/components/driver/ui";
 import { useEffect, useState } from "react";
 import { Download, LogOut } from "lucide-react";
-import { isMockMode, setMockMode, clearAuthSession } from "@/lib/api";
+import { clearAuthSession } from "@/lib/api";
 import { useSessionUser } from "@/lib/useSessionUser";
 import { useDriver } from "@/components/driver/DriverContext";
 
@@ -17,12 +17,9 @@ export default function ProfilePage() {
   const user = useSessionUser();
   const name = user?.name ?? "Driver";
   const kyc = user?.kyc_status ?? "PENDING";
-  const [demo, setDemo] = useState(true);
   const [installEvt, setInstallEvt] = useState<InstallEvent | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
-    setDemo(isMockMode());
     const onPrompt = (e: Event) => {
       e.preventDefault();
       setInstallEvt(e as InstallEvent);
@@ -49,14 +46,6 @@ export default function ProfilePage() {
 
       <Rise><section className="divide-y divide-[#111111]/8 rounded-xl border border-[#111111]/12 bg-white">
         <Toggle label="Online for new loads" checked={online} onChange={setOnline} />
-        <Toggle
-          label="Demo mode (no server)"
-          checked={demo}
-          onChange={(v) => {
-            setMockMode(v);
-            setDemo(v);
-          }}
-        />
       </section></Rise>
 
       {installEvt && (
