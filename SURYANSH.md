@@ -6,12 +6,21 @@
 ---
 
 ## Current Status
-- **Active Phase:** Phase 1–3 Backend (Modules 1, 2, 3, 4, 7, 10, 11, 12 + Uploads) & Module 10 Ops Control Tower UI (`/admin`) implemented & verified (`25 passed` in `pytest`, `eslint` + `npm run build` clean) on `suryansh/m2-m4-consignments`
-- **Next Up:** Merge Suryansh's PR into `main`, then coordinate with Monika on `infra/docker-compose.yml` + `e2e/` + `/hub` + `/invoice`.
+- **Active Phase:** Phase 2 Live PostGIS + Redis Integration & Verification complete on `suryansh/live-postgis-lock-fix` (PR #16 already merged to `main`)
+- **Next Up:** Suyash to wire `POST /api/v1/uploads`, `trip_id` on `/track/[id]`, partial `consignment_ids`, and `NEXT_PUBLIC_USE_MOCK_API=false` in his frontend files; Monika to add `infra/docker-compose.yml`, `/hub`, `/invoice`, and `e2e/` Playwright suite.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-09] — Phase 2: Live PostGIS + Redis Verification & Concurrent `FOR UPDATE` Fix
+- **What Changed:**
+  - `backend/app/api/v1/trips.py`: Fixed `MissingGreenlet` 500 on live PostgreSQL concurrent `POST /api/v1/trips/{trip_id}/accept` by capturing `locked_id = c.id` before `await db.rollback()`.
+  - Verified live `postgis/postgis:16-3.4` (`ST_Buffer`/`ST_Contains`, 3 `GIST` indexes confirmed via `EXPLAIN`, real `SELECT ... FOR UPDATE` 200 vs 409 lock), live `redis:7-alpine` (`GEOADD`/`GEOPOS` + PubSub), live Uvicorn (`127.0.0.1:8000`) full E2E API + WebSocket journeys, and Next.js (`127.0.0.1:3000`) serving all routes `200 OK`; `pytest` (`25 passed`).
+- **Contract Impact:** None (bugfix only).
+- **Action needed:**
+  - **Suyash:** Wire the remaining live client calls in your owned `frontend/` files: (1) `POST /api/v1/uploads` in `driver/kyc/page.tsx` (`KYC_DOC`) and `driver/trip/page.tsx` (`POD_PHOTO`) removing the 501/error stubs; (2) pass `{ consignment_ids }` in `api.acceptTrip` and remove the partial-accept block in `DriverContext.tsx`; (3) add `trip_id` to `ConsignmentTrackResponse` in `lib/api.ts` and read `t.snapshot?.trip_id` in `app/(site)/track/[id]/page.tsx`; (4) replace `DEMO_STOPS[id]` in `driver/trip/page.tsx` with pickup/dropoff coords from `GET /api/v1/consignments/my` / `/trips/match`; (5) wire driver earnings to `/api/v1/payments/ledger`.
+  - **Monika:** Add `infra/docker-compose.yml` (`postgis/postgis:16-3.4` on `5432`, `redis:7-alpine` on `6379`, `backend/Dockerfile` on `8000`, `frontend` on `3000`), build `/hub` (`POST /api/v1/hub/scans`), Invoice PDF UI (`GET /api/v1/payments/consignments/{id}/invoice`), and `e2e/` Playwright browser tests.
 
 ### [2026-12-09] — Modules 2, 3, 4, 7, 10, 11, 12: Complete Backend Engine, Real-Time Tracking & Ledger
 - **What Changed:**
