@@ -7,11 +7,16 @@
 
 ## Current Status
 - **Active Phase (2026-12-08):** Landing redesign + Driver **PWA** (`/driver`) + 3D truck load planner (Three.js). PWA-first: `mobile/` (Expo) is paused. Earlier phases: Phase 1–2 — Modules 5 & 6 (`frontend/`) and Module 8 (`mobile/`) styled with Rapido-inspired Yellow & White aesthetic, Demo Mode ON by default, and verified against `API_CONTRACTS.md`.
-- **Next Up:** Module 9 (Live Tracking `/track/[id]`) and integration against live FastAPI + WebSocket endpoints.
+- **Next Up:** (Phase A trip execution done, PR open) Module 9 (Live Tracking `/track/[id]`) and integration against live FastAPI + WebSocket endpoints.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-08] — Module 8: Driver PWA trip execution (`/driver/trip`, `/driver/kyc`)
+- What Changed: `frontend/src/app/driver/trip/page.tsx` (share location every 5s via `useGpsTelemetry`, pickup OTP, delivery OTP + PoD photo, stop distances), `frontend/src/app/driver/kyc/page.tsx`, `components/driver/OtpSheet.tsx`, `useGpsTelemetry.ts`, `DriverContext.tsx` (execution state), `lib/geo.ts`, `lib/driverMock.ts`, `lib/api.ts` (mocks for location, verify-pickup OTP 1234, verify-delivery OTP 5678). Links added from Home, Trips, Profile.
+- Contract Impact: None changed. Gaps: (a) no upload endpoint for `pod_photo_url` / KYC `doc_url` (live mode blocks with a message; demo uses a blob URL); (b) `ConsignmentSummary` has no pickup/drop coordinates (distances are demo-only); (c) track response has no delivery OTP.
+- Action needed: Suryansh: add an upload endpoint (or presigned URL) to API_CONTRACTS.md via contract PR, and stop coordinates on consignment summaries. Monika: e2e path `/driver` broadcast, Accept, `/driver/trip`, OTP 1234, then 5678.
 
 ### [2026-12-08] — UI/UX redesign: landing, Driver PWA, 3D truck load planner (Modules 5, 6, 8)
 - **What Changed:**
