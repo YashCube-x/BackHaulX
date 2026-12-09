@@ -28,6 +28,10 @@ export default function ActiveTripPage() {
   const allDone = loads.length > 0 && delivered === loads.length;
   const settlementTotal = Math.round(loads.reduce((s, c) => s + c.offered_rate, 0) * 0.4);
 
+  if (d.hydrating && d.phase !== "ACCEPTED") {
+    return <p className="text-sm text-neutral-500" role="status">Loading your trip…</p>;
+  }
+
   if (d.phase !== "ACCEPTED" || loads.length === 0) {
     return (
       <div className="space-y-4">

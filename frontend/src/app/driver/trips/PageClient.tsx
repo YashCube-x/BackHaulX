@@ -15,6 +15,10 @@ export default function TripsPage() {
     () => d.matched.map((c) => ({ id: c.id, title: c.title, weightKg: c.weight_kg, rate: c.offered_rate })),
     [d.matched]
   );
+  const acceptedItems = useMemo<PlannerItem[]>(
+    () => items.filter((i) => d.acceptedIds.includes(i.id)),
+    [items, d.acceptedIds]
+  );
   const chosen = items.filter((i) => d.selectedIds.includes(i.id));
   const plan = useMemo(() => planLoads(d.truck, d.booked, chosen), [d.truck, d.booked, chosen]);
   const chosenKg = chosen.reduce((s, i) => s + i.weightKg, 0);
@@ -38,13 +42,13 @@ export default function TripsPage() {
       <TruckLoadPlanner
         truck={d.truck}
         booked={d.booked}
-        items={hasOffer ? items : []}
-        selectedIds={d.selectedIds}
+        items={hasOffer ? items : d.phase === "ACCEPTED" ? acceptedItems : []}
+        selectedIds={hasOffer ? d.selectedIds : d.acceptedIds}
         onToggle={d.toggleSelected}
         readOnly={!hasOffer}
       />
 
-      {!hasOffer && d.phase !== "ACCEPTED" && (
+      {!hasOffer && d.phase !== "ACCEPTED" && !d.hydrating && (
         <p className="rounded-xl border border-dashed border-[#111111]/30 bg-white p-4 text-sm text-neutral-700">
           No loads yet.{" "}
           <Link href="/driver" className="font-bold underline underline-offset-4">

@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — Fix #23: driver keeps accepted trip across reload / duplicate Accept (Module 8)
+- What Changed: `frontend/src/lib/api.ts` (`getActiveTrip`, `ActiveTripResponse`); `components/driver/DriverContext.tsx` (hydrate from `GET /trips/active`, in-flight guard, 409 re-checks the server instead of wiping ACCEPTED); `app/driver/PageClient.tsx` (Accept disabled while submitting); `app/driver/trips/PageClient.tsx` (shows accepted loads); `app/driver/trip/PageClient.tsx` (loading state while hydrating)
+- Contract Impact: Uses `GET /api/v1/trips/active` (API_CONTRACTS.md 3C, PR #24 + backend PR #25)
+- Action needed: Monika: e2e for accept, reload, and `/driver/trip` still showing the trip. Suryansh: PR #25 conflicted with main after #24 (log files); merge was resolved by Suyash by keeping both entries.
+
 ### [2026-12-09] — Contract PR: GET /api/v1/trips/active for driver active-trip hydration
 - What Changed: `API_CONTRACTS.md` only (additive): `GET /api/v1/trips/active` returning `null` or `{trip_id, status, origin_name, dest_name, advance_amount, google_maps_url, consignments}`.
 - Contract Impact: Additive, backward compatible.

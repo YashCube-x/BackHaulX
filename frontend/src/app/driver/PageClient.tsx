@@ -161,8 +161,8 @@ export default function DriverHome() {
               <MotionButton type="button" {...press} onClick={() => void d.decline()} className="h-12 rounded-lg border border-[#111111] text-sm font-bold">
                 Decline
               </MotionButton>
-              <MotionButton type="button" {...press} onClick={() => void d.confirm()} className="h-12 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400]">
-                Accept
+              <MotionButton type="button" {...press} disabled={d.confirming} onClick={() => void d.confirm()} className="h-12 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400] disabled:opacity-50">
+                {d.confirming ? "Accepting…" : "Accept"}
               </MotionButton>
             </div>
             <Link href="/driver/trips" className="mt-3 flex min-h-11 items-center justify-center gap-1 text-xs font-semibold underline underline-offset-4">
