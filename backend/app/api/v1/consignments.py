@@ -1,0 +1,480 @@
+"""Consignment quoting, booking, tracking, and OTP/e-PoD lifecycle routes (Modules 2, 4, 7)."""
+
+from datetime import datetime, timezone
+import hmac
+import secrets
+from urllib.parse import urlparse
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.config import get_settings
+from app.core.errors import AppError
+from app.core.security import require_roles
+from app.db.base import (
+    ConsignmentStatus,
+    EscrowEventType,
+    SettlementStatus,
+    TripStatus,
+    UserRole,
+)
+from app.db.session import get_db
+from app.db.types import point_ewkt
+from app.models.logistics import Consignment, PodRecord, ReturnTrip
+from app.models.user import User
+from app.schemas.consignment import (
+    ConsignmentSummary,
+    ConsignmentTrackResponse,
+    CreateConsignmentRequest,
+    CreateConsignmentResponse,
+    DeliverVerifyRequest,
+    DeliverVerifyResponse,
+    PickupVerifyRequest,
+    PickupVerifyResponse,
+    QuoteRequest,
+    QuoteResponse,
+)
+from app.services.escrow import record_escrow_event
+from app.services.geo import encode_polyline, haversine_m
+from app.services.pricing import compute_consignment_quote
+from app.services.realtime import realtime_hub
+from app.services.state_machine import ensure_consignment_transition
+
+router = APIRouter(prefix="/consignments", tags=["Consignments"])
+
+MAX_OTP_ATTEMPTS = 5
+
+
+def _generate_otp() -> str:
+    return f"{secrets.randbelow(9000) + 1000}"
+
+
+def _validate_pod_url(url: str) -> str:
+    clean = url.strip()
+    if clean.startswith("/uploads/"):
+        return clean
+    parsed = urlparse(clean)
+    if parsed.scheme in {"http", "https"} and bool(parsed.netloc):
+        return clean
+    raise AppError(
+        422,
+        "INVALID_POD_URL",
+        "pod_photo_url must be a valid /uploads/... path or http(s) URL.",
+    )
+
+
+def _to_summary(item: Consignment) -> ConsignmentSummary:
+    return ConsignmentSummary(
+        id=item.id,
+        title=item.title,
+        status=item.status,
+        weight_kg=item.weight_kg,
+        offered_rate=item.offered_rate,
+        pickup_otp=item.pickup_otp,
+        delivery_otp=item.delivery_otp,
+        assigned_trip_id=item.assigned_trip_id,
+        pickup_name=item.pickup_name,
+        pickup_lat=item.pickup_lat,
+        pickup_lon=item.pickup_lon,
+        dropoff_name=item.dropoff_name,
+        dropoff_lat=item.dropoff_lat,
+        dropoff_lon=item.dropoff_lon,
+    )
+
+
+@router.post("/quote", response_model=QuoteResponse)
+async def get_quote(body: QuoteRequest) -> QuoteResponse:
+    """Return instant market vs BackHaulX pooled quote (API_CONTRACTS.md 3B)."""
+    quote = compute_consignment_quote(
+        origin_lat=body.origin_lat,
+        origin_lon=body.origin_lon,
+        dest_lat=body.dest_lat,
+        dest_lon=body.dest_lon,
+        weight_kg=body.weight_kg,
+    )
+    return QuoteResponse(
+        market_rate_inr=quote.market_rate_inr,
+        pooled_rate_inr=quote.pooled_rate_inr,
+        savings_pct=quote.savings_pct,
+    )
+
+
+@router.post("", response_model=CreateConsignmentResponse, status_code=201)
+async def create_consignment(
+    body: CreateConsignmentRequest,
+    current_user: User = Depends(
+        require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> CreateConsignmentResponse:
+    """Book a new LTL consignment and lock shipper escrow."""
+    quote = compute_consignment_quote(
+        origin_lat=body.pickup_lat,
+        origin_lon=body.pickup_lon,
+        dest_lat=body.dropoff_lat,
+        dest_lon=body.dropoff_lon,
+        weight_kg=body.weight_kg,
+    )
+    consignment = Consignment(
+        shipper_id=current_user.id,
+        title=body.title.strip(),
+        weight_kg=body.weight_kg,
+        pickup_name=body.pickup_name.strip(),
+        pickup_lat=body.pickup_lat,
+        pickup_lon=body.pickup_lon,
+        dropoff_name=body.dropoff_name.strip(),
+        dropoff_lat=body.dropoff_lat,
+        dropoff_lon=body.dropoff_lon,
+        pickup_geom=point_ewkt(body.pickup_lon, body.pickup_lat),
+        dropoff_geom=point_ewkt(body.dropoff_lon, body.dropoff_lat),
+        window_start=body.window_start,
+        window_end=body.window_end,
+        market_rate_inr=quote.market_rate_inr,
+        offered_rate=quote.pooled_rate_inr,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp=_generate_otp(),
+        delivery_otp=_generate_otp(),
+        settlement_status=SettlementStatus.PENDING,
+    )
+    db.add(consignment)
+    await db.flush()
+
+    await record_escrow_event(
+        db,
+        event_type=EscrowEventType.SHIPPER_ESCROW_LOCK,
+        amount_inr=consignment.offered_rate,
+        consignment_id=consignment.id,
+        user_id=current_user.id,
+        idempotency_key=f"escrow-lock:consignment:{consignment.id}",
+        metadata={"title": consignment.title},
+    )
+    await db.commit()
+    await db.refresh(consignment)
+
+    return CreateConsignmentResponse(
+        id=consignment.id,
+        status=consignment.status,
+        pickup_otp=consignment.pickup_otp,
+        delivery_otp=consignment.delivery_otp,
+    )
+
+
+@router.get("/my", response_model=list[ConsignmentSummary])
+async def list_my_consignments(
+    current_user: User = Depends(
+        require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> list[ConsignmentSummary]:
+    """List consignments belonging to the authenticated seller/customer."""
+    res = await db.execute(
+        select(Consignment)
+        .where(Consignment.shipper_id == current_user.id)
+        .order_by(Consignment.created_at.desc(), Consignment.id.desc())
+    )
+    return [_to_summary(row) for row in res.scalars().all()]
+
+
+@router.get("/{id}/track", response_model=ConsignmentTrackResponse)
+async def track_consignment(
+    id: int,
+    db: AsyncSession = Depends(get_db),
+) -> ConsignmentTrackResponse:
+    """Public live tracking snapshot for /track/[id] (API_CONTRACTS.md 3B)."""
+    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    consignment = res.scalar_one_or_none()
+    if consignment is None:
+        raise AppError(
+            404,
+            "CONSIGNMENT_NOT_FOUND",
+            "Consignment not found.",
+            {"consignment_id": id},
+        )
+
+    trip_id = consignment.assigned_trip_id
+    driver_name: str | None = None
+    vehicle_reg: str | None = None
+    eta_minutes: int | None = None
+    last_lat: float | None = None
+    last_lon: float | None = None
+    route_polyline: str | None = encode_polyline(
+        [
+            (consignment.pickup_lat, consignment.pickup_lon),
+            (consignment.dropoff_lat, consignment.dropoff_lon),
+        ]
+    )
+
+    if trip_id is not None:
+        trip_res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
+        trip = trip_res.scalar_one_or_none()
+        if trip is not None:
+            if trip.route_polyline:
+                route_polyline = trip.route_polyline
+            eta_minutes = trip.eta_minutes or int(round(trip.baseline_duration_min or 0)) or None
+            last_lat = trip.last_lat
+            last_lon = trip.last_lon
+
+            live = await realtime_hub.get_trip_location(trip.id)
+            if live is not None:
+                last_lat = live.get("lat", last_lat)
+                last_lon = live.get("lon", last_lon)
+                if live.get("eta_minutes") is not None:
+                    eta_minutes = live["eta_minutes"]
+
+            drv_res = await db.execute(
+                select(User)
+                .options(selectinload(User.driver_profile))
+                .where(User.id == trip.driver_id)
+            )
+            driver = drv_res.scalar_one_or_none()
+            if driver is not None:
+                driver_name = driver.name
+                if driver.driver_profile is not None:
+                    vehicle_reg = driver.driver_profile.vehicle_reg
+
+    return ConsignmentTrackResponse(
+        id=consignment.id,
+        status=consignment.status,
+        trip_id=trip_id,
+        driver_name=driver_name,
+        vehicle_reg=vehicle_reg,
+        eta_minutes=eta_minutes,
+        last_lat=last_lat,
+        last_lon=last_lon,
+        route_polyline=route_polyline,
+    )
+
+
+async def _load_driver_consignment(
+    db: AsyncSession,
+    consignment_id: int,
+    driver_id: int,
+) -> tuple[Consignment, ReturnTrip]:
+    res = await db.execute(select(Consignment).where(Consignment.id == consignment_id))
+    consignment = res.scalar_one_or_none()
+    if consignment is None:
+        raise AppError(
+            404,
+            "CONSIGNMENT_NOT_FOUND",
+            "Consignment not found.",
+            {"consignment_id": consignment_id},
+        )
+    if consignment.assigned_trip_id is None:
+        raise AppError(
+            400,
+            "INVALID_STATE_TRANSITION",
+            "Consignment is not assigned to any trip yet.",
+            {"current_status": consignment.status.value},
+        )
+    trip_res = await db.execute(
+        select(ReturnTrip).where(ReturnTrip.id == consignment.assigned_trip_id)
+    )
+    trip = trip_res.scalar_one_or_none()
+    if trip is None or trip.driver_id != driver_id:
+        raise AppError(
+            403,
+            "FORBIDDEN",
+            "Only the assigned driver can verify pickup or delivery for this consignment.",
+        )
+    return consignment, trip
+
+
+@router.post("/{id}/pickup-verify", response_model=PickupVerifyResponse)
+async def verify_pickup(
+    id: int,
+    body: PickupVerifyRequest,
+    current_user: User = Depends(require_roles(UserRole.DRIVER)),
+    db: AsyncSession = Depends(get_db),
+) -> PickupVerifyResponse:
+    """Verify 4-digit Pickup OTP and transition consignment to PICKED_UP."""
+    consignment, trip = await _load_driver_consignment(db, id, current_user.id)
+    ensure_consignment_transition(consignment.status, ConsignmentStatus.PICKED_UP)
+
+    if consignment.otp_failed_attempts >= MAX_OTP_ATTEMPTS:
+        raise AppError(
+            429,
+            "OTP_LOCKED",
+            "Too many failed OTP attempts. Contact Ops Admin for manual override.",
+        )
+
+    settings = get_settings()
+    if settings.enforce_geofence:
+        dist_m = haversine_m(
+            body.lat, body.lon, consignment.pickup_lat, consignment.pickup_lon
+        )
+        if dist_m > settings.geofence_radius_meters:
+            raise AppError(
+                400,
+                "GEOFENCE_VIOLATION",
+                "Driver must be within the pickup geofence to verify OTP.",
+                {"distance_meters": round(dist_m, 1)},
+            )
+
+    if not hmac.compare_digest(body.otp.strip(), consignment.pickup_otp):
+        consignment.otp_failed_attempts += 1
+        await db.commit()
+        raise AppError(
+            403,
+            "OTP_INVALID",
+            "Wrong pickup OTP. Ask the sender for the 4-digit code.",
+        )
+
+    now = datetime.now(timezone.utc)
+    consignment.status = ConsignmentStatus.PICKED_UP
+    consignment.otp_failed_attempts = 0
+    trip.status = TripStatus.IN_PROGRESS
+
+    pod_res = await db.execute(
+        select(PodRecord).where(PodRecord.consignment_id == consignment.id)
+    )
+    pod = pod_res.scalar_one_or_none()
+    if pod is None:
+        pod = PodRecord(
+            consignment_id=consignment.id,
+            trip_id=trip.id,
+            driver_id=current_user.id,
+        )
+        db.add(pod)
+    pod.pickup_verified_at = now
+    pod.pickup_lat = body.lat
+    pod.pickup_lon = body.lon
+
+    await db.commit()
+    await realtime_hub.broadcast_status_change(
+        trip_id=trip.id,
+        consignment_id=consignment.id,
+        new_status=ConsignmentStatus.PICKED_UP.value,
+    )
+    return PickupVerifyResponse(status=ConsignmentStatus.PICKED_UP)
+
+
+@router.post("/{id}/deliver-verify", response_model=DeliverVerifyResponse)
+async def verify_delivery(
+    id: int,
+    body: DeliverVerifyRequest,
+    current_user: User = Depends(require_roles(UserRole.DRIVER)),
+    db: AsyncSession = Depends(get_db),
+) -> DeliverVerifyResponse:
+    """Verify 4-digit Delivery OTP + e-PoD photo and settle consignment."""
+    consignment, trip = await _load_driver_consignment(db, id, current_user.id)
+    ensure_consignment_transition(consignment.status, ConsignmentStatus.DELIVERED)
+
+    if consignment.otp_failed_attempts >= MAX_OTP_ATTEMPTS:
+        raise AppError(
+            429,
+            "OTP_LOCKED",
+            "Too many failed OTP attempts. Contact Ops Admin for manual override.",
+        )
+
+    pod_photo_url = _validate_pod_url(body.pod_photo_url)
+
+    settings = get_settings()
+    if settings.enforce_geofence:
+        dist_m = haversine_m(
+            body.lat, body.lon, consignment.dropoff_lat, consignment.dropoff_lon
+        )
+        if dist_m > settings.geofence_radius_meters:
+            raise AppError(
+                400,
+                "GEOFENCE_VIOLATION",
+                "Driver must be within the dropoff geofence to verify delivery.",
+                {"distance_meters": round(dist_m, 1)},
+            )
+
+    if not hmac.compare_digest(body.otp.strip(), consignment.delivery_otp):
+        consignment.otp_failed_attempts += 1
+        await db.commit()
+        raise AppError(
+            403,
+            "OTP_INVALID",
+            "Wrong delivery OTP. Ask the receiver for the 4-digit code.",
+        )
+
+    now = datetime.now(timezone.utc)
+    consignment.status = ConsignmentStatus.DELIVERED
+    consignment.otp_failed_attempts = 0
+    consignment.settlement_status = SettlementStatus.SETTLED
+
+    pod_res = await db.execute(
+        select(PodRecord).where(PodRecord.consignment_id == consignment.id)
+    )
+    pod = pod_res.scalar_one_or_none()
+    if pod is None:
+        pod = PodRecord(
+            consignment_id=consignment.id,
+            trip_id=trip.id,
+            driver_id=current_user.id,
+        )
+        db.add(pod)
+    pod.delivered_at = now
+    pod.delivery_lat = body.lat
+    pod.delivery_lon = body.lon
+    pod.pod_photo_url = pod_photo_url
+
+    await record_escrow_event(
+        db,
+        event_type=EscrowEventType.DRIVER_SETTLEMENT_40,
+        amount_inr=round(consignment.offered_rate * 0.4, 2),
+        consignment_id=consignment.id,
+        trip_id=trip.id,
+        user_id=current_user.id,
+        idempotency_key=f"settlement-40:consignment:{consignment.id}",
+        metadata={"pod_photo_url": pod_photo_url},
+    )
+
+    # Check if all consignments assigned to this trip are delivered/settled.
+    trip_cons_res = await db.execute(
+        select(Consignment).where(Consignment.assigned_trip_id == trip.id)
+    )
+    trip_consignments = list(trip_cons_res.scalars().all())
+    if trip_consignments and all(
+        c.id == consignment.id
+        or c.status in {ConsignmentStatus.DELIVERED, ConsignmentStatus.SETTLED}
+        for c in trip_consignments
+    ):
+        trip.status = TripStatus.COMPLETED
+
+    await db.commit()
+    await realtime_hub.broadcast_status_change(
+        trip_id=trip.id,
+        consignment_id=consignment.id,
+        new_status=ConsignmentStatus.DELIVERED.value,
+    )
+    return DeliverVerifyResponse(
+        status=ConsignmentStatus.DELIVERED,
+        settlement_status=consignment.settlement_status.value,
+    )
+
+
+@router.post("/{id}/cancel")
+async def cancel_consignment(
+    id: int,
+    current_user: User = Depends(
+        require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str | int]:
+    """Cancel a consignment prior to pickup and record refund."""
+    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    consignment = res.scalar_one_or_none()
+    if consignment is None:
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
+    if current_user.role != UserRole.ADMIN and consignment.shipper_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You cannot cancel another user's consignment.")
+
+    ensure_consignment_transition(consignment.status, ConsignmentStatus.CANCELLED)
+    consignment.status = ConsignmentStatus.CANCELLED
+    consignment.assigned_trip_id = None
+
+    await record_escrow_event(
+        db,
+        event_type=EscrowEventType.REFUND,
+        amount_inr=consignment.offered_rate,
+        consignment_id=consignment.id,
+        user_id=consignment.shipper_id,
+        idempotency_key=f"refund:consignment:{consignment.id}",
+    )
+    await db.commit()
+    return {"id": consignment.id, "status": ConsignmentStatus.CANCELLED.value}

@@ -1,0 +1,456 @@
+"""Driver trip matching, atomic bundle acceptance, decline, and live GPS routes (Modules 2, 3, 7)."""
+
+from datetime import datetime, timezone
+import json
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Body, Depends
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.core.security import require_roles, require_verified_driver
+from app.db.base import (
+    ConsignmentStatus,
+    EscrowEventType,
+    SettlementStatus,
+    TripStatus,
+    UserRole,
+)
+from app.db.session import get_db
+from app.db.types import linestring_ewkt
+from app.models.logistics import Consignment, ReturnTrip, TripAssignment
+from app.models.user import User
+from app.schemas.consignment import DriverConsignmentItem
+from app.schemas.trip import (
+    TripAcceptRequest,
+    TripAcceptResponse,
+    TripDeclineResponse,
+    TripEconomics,
+    TripLocationRequest,
+    TripLocationResponse,
+    TripMatchRequest,
+    TripMatchResponse,
+)
+from app.services.escrow import record_escrow_event
+from app.services.geo import (
+    HIGHWAY_AVG_KMH,
+    ROAD_CIRCUITY_FACTOR,
+    fetch_osrm_route,
+    haversine_km,
+    prune_corridor_consignments,
+)
+from app.services.optimizer import solve_pdptw_bundle
+from app.services.pricing import compute_detour_cost_inr
+from app.services.realtime import realtime_hub
+
+router = APIRouter(prefix="/trips", tags=["Trips"])
+
+
+def _to_driver_consignment(item: Consignment) -> DriverConsignmentItem:
+    return DriverConsignmentItem(
+        id=item.id,
+        title=item.title,
+        status=item.status,
+        weight_kg=item.weight_kg,
+        offered_rate=item.offered_rate,
+        assigned_trip_id=item.assigned_trip_id,
+        pickup_name=item.pickup_name,
+        pickup_lat=item.pickup_lat,
+        pickup_lon=item.pickup_lon,
+        dropoff_name=item.dropoff_name,
+        dropoff_lat=item.dropoff_lat,
+        dropoff_lon=item.dropoff_lon,
+    )
+
+
+def _build_google_maps_url(
+    trip: ReturnTrip,
+    route_steps: list[dict[str, object]],
+) -> str:
+    waypoints = [
+        f"{step['lat']},{step['lon']}"
+        for step in route_steps
+        if step.get("type") in {"PICKUP", "DROPOFF"}
+    ]
+    params: dict[str, str] = {
+        "api": "1",
+        "origin": f"{trip.origin_lat},{trip.origin_lon}",
+        "destination": f"{trip.dest_lat},{trip.dest_lon}",
+        "travelmode": "driving",
+    }
+    if waypoints:
+        params["waypoints"] = "|".join(waypoints[:20])
+    return f"https://www.google.com/maps/dir/?{urlencode(params)}"
+
+
+@router.post("/match", response_model=TripMatchResponse)
+async def match_return_trip(
+    body: TripMatchRequest,
+    current_user: User = Depends(require_verified_driver),
+    db: AsyncSession = Depends(get_db),
+) -> TripMatchResponse:
+    """Broadcast empty return trip, prune 15km PostGIS corridor, and run OR-Tools PDPTW."""
+    route = await fetch_osrm_route(
+        [(body.origin_lat, body.origin_lon), (body.dest_lat, body.dest_lon)]
+    )
+    candidates = await prune_corridor_consignments(
+        db,
+        route_points=route.points,
+        buffer_meters=body.buffer_meters,
+        vehicle_capacity_kg=body.vehicle_capacity_kg,
+    )
+
+    bundle = solve_pdptw_bundle(
+        origin_name=body.origin_name.strip(),
+        origin_lat=body.origin_lat,
+        origin_lon=body.origin_lon,
+        dest_name=body.dest_name.strip(),
+        dest_lat=body.dest_lat,
+        dest_lon=body.dest_lon,
+        vehicle_capacity_kg=body.vehicle_capacity_kg,
+        deadline_minutes=body.deadline_minutes,
+        baseline_distance_km=route.distance_km,
+        candidates=candidates,
+    )
+
+    # Re-fetch multi-stop route geometry when stops were matched so /track has full polyline.
+    final_polyline = route.polyline
+    final_geom_points = route.points
+    if bundle.selected_consignments:
+        stop_coords = [
+            (float(step["lat"]), float(step["lon"])) for step in bundle.route_steps
+        ]
+        if len(stop_coords) >= 2:
+            full_route = await fetch_osrm_route(stop_coords)
+            final_polyline = full_route.polyline
+            final_geom_points = full_route.points
+
+    for item in bundle.selected_consignments:
+        if item.status == ConsignmentStatus.CREATED:
+            item.status = ConsignmentStatus.CORRIDOR_MATCHED
+
+    matched_ids = [c.id for c in bundle.selected_consignments]
+    trip = ReturnTrip(
+        driver_id=current_user.id,
+        origin_name=body.origin_name.strip(),
+        origin_lat=body.origin_lat,
+        origin_lon=body.origin_lon,
+        dest_name=body.dest_name.strip(),
+        dest_lat=body.dest_lat,
+        dest_lon=body.dest_lon,
+        vehicle_capacity_kg=body.vehicle_capacity_kg,
+        deadline_minutes=body.deadline_minutes,
+        buffer_meters=body.buffer_meters,
+        status=TripStatus.MATCHED,
+        route_polyline=final_polyline,
+        route_geom=linestring_ewkt(final_geom_points),
+        baseline_distance_km=route.distance_km,
+        baseline_duration_min=route.duration_min,
+        gross_billing_inr=bundle.gross_billing,
+        detour_cost_inr=bundle.detour_cost,
+        net_profit_inr=bundle.net_profit,
+        advance_60_pct_inr=bundle.advance_60_pct,
+        route_steps_json=json.dumps(bundle.route_steps),
+        matched_consignment_ids_json=json.dumps(matched_ids),
+        last_lat=body.origin_lat,
+        last_lon=body.origin_lon,
+        eta_minutes=bundle.estimated_duration_min,
+    )
+    db.add(trip)
+    await db.commit()
+    await db.refresh(trip)
+
+    return TripMatchResponse(
+        trip_id=trip.id,
+        job_status="COMPLETED" if bundle.selected_consignments else "NO_MATCH",
+        matched_consignments=[
+            _to_driver_consignment(c) for c in bundle.selected_consignments
+        ],
+        route_steps=bundle.route_steps,
+        economics=TripEconomics(
+            gross_billing=bundle.gross_billing,
+            detour_cost=bundle.detour_cost,
+            net_profit=bundle.net_profit,
+            advance_60_pct=bundle.advance_60_pct,
+        ),
+    )
+
+
+@router.post("/{trip_id}/accept", response_model=TripAcceptResponse)
+async def accept_trip(
+    trip_id: int,
+    body: TripAcceptRequest | None = Body(default=None),
+    current_user: User = Depends(require_verified_driver),
+    db: AsyncSession = Depends(get_db),
+) -> TripAcceptResponse:
+    """Atomically lock matched consignments (whole or partial) using pessimistic DB locking."""
+    trip_stmt = select(ReturnTrip).where(ReturnTrip.id == trip_id)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        trip_stmt = trip_stmt.with_for_update()
+
+    trip_res = await db.execute(trip_stmt)
+    trip = trip_res.scalar_one_or_none()
+    if trip is None:
+        raise AppError(404, "TRIP_NOT_FOUND", "Return trip not found.", {"trip_id": trip_id})
+    if trip.driver_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You do not own this return trip.")
+    if trip.status != TripStatus.MATCHED:
+        raise AppError(
+            409,
+            "TRIP_NOT_AVAILABLE",
+            f"Trip cannot be accepted in status {trip.status.value}.",
+            {"status": trip.status.value},
+        )
+
+    matched_ids: list[int] = json.loads(trip.matched_consignment_ids_json or "[]")
+    if body is not None and body.consignment_ids is not None:
+        requested_ids = list(dict.fromkeys(body.consignment_ids))
+        if not requested_ids:
+            raise AppError(
+                422,
+                "EMPTY_SELECTION",
+                "consignment_ids cannot be empty when provided.",
+            )
+        invalid = [cid for cid in requested_ids if cid not in matched_ids]
+        if invalid:
+            raise AppError(
+                400,
+                "INVALID_CONSIGNMENT_SELECTION",
+                "Some requested consignments were not part of this trip match.",
+                {"invalid_ids": invalid},
+            )
+        target_ids = requested_ids
+    else:
+        target_ids = matched_ids
+
+    if not target_ids:
+        raise AppError(
+            400,
+            "NO_MATCHED_CONSIGNMENTS",
+            "This trip has no matched consignments to accept.",
+        )
+
+    # Lock target consignment rows in deterministic ID order to prevent deadlocks.
+    ordered_ids = sorted(target_ids)
+    cons_stmt = (
+        select(Consignment)
+        .where(Consignment.id.in_(ordered_ids))
+        .order_by(Consignment.id.asc())
+    )
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        cons_stmt = cons_stmt.with_for_update()
+
+    cons_res = await db.execute(cons_stmt)
+    consignments = list(cons_res.scalars().all())
+    if len(consignments) != len(ordered_ids):
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "One or more consignments do not exist.")
+
+    existing_assign_res = await db.execute(
+        select(TripAssignment.consignment_id).where(
+            TripAssignment.consignment_id.in_(ordered_ids)
+        )
+    )
+    already_assigned = set(existing_assign_res.scalars().all())
+
+    for c in consignments:
+        if (
+            c.id in already_assigned
+            or c.assigned_trip_id is not None
+            or c.status not in {ConsignmentStatus.CREATED, ConsignmentStatus.CORRIDOR_MATCHED}
+        ):
+            await db.rollback()
+            raise AppError(
+                409,
+                "CONSIGNMENT_ALREADY_LOCKED",
+                "This consignment was accepted by another driver.",
+                {"consignment_id": c.id},
+            )
+
+    total_weight = sum(c.weight_kg for c in consignments)
+    if total_weight > trip.vehicle_capacity_kg:
+        raise AppError(
+            400,
+            "CAPACITY_EXCEEDED",
+            "Selected consignments exceed vehicle capacity.",
+            {"total_weight_kg": total_weight, "capacity_kg": trip.vehicle_capacity_kg},
+        )
+
+    steps: list[dict[str, object]] = json.loads(trip.route_steps_json or "[]")
+    filtered_steps = [
+        s
+        for s in steps
+        if s.get("type") in {"ORIGIN", "DESTINATION"}
+        or s.get("consignment_id") in ordered_ids
+    ]
+
+    gross_billing = round(sum(c.offered_rate for c in consignments), 2)
+    detour_km = round(
+        max(0.0, trip.detour_cost_inr / 15.0)
+        if len(ordered_ids) == len(matched_ids)
+        else max(1.0, len(ordered_ids) * 4.5),
+        2,
+    )
+    detour_cost = (
+        trip.detour_cost_inr
+        if len(ordered_ids) == len(matched_ids)
+        else compute_detour_cost_inr(detour_km, len(ordered_ids) * 2)
+    )
+    net_profit = round(gross_billing - detour_cost, 2)
+    advance_60_pct = round(gross_billing * 0.60, 2)
+
+    try:
+        for seq, c in enumerate(consignments, start=1):
+            c.status = ConsignmentStatus.ASSIGNED
+            c.assigned_trip_id = trip.id
+            c.settlement_status = SettlementStatus.ADVANCE_PAID
+            db.add(
+                TripAssignment(
+                    trip_id=trip.id,
+                    consignment_id=c.id,
+                    sequence_order=seq,
+                    pickup_seq=seq * 2 - 1,
+                    dropoff_seq=seq * 2,
+                    detour_km=round(detour_km / len(consignments), 2),
+                    allocated_revenue_inr=c.offered_rate,
+                )
+            )
+
+        trip.status = TripStatus.ASSIGNED
+        trip.gross_billing_inr = gross_billing
+        trip.detour_cost_inr = detour_cost
+        trip.net_profit_inr = net_profit
+        trip.advance_60_pct_inr = advance_60_pct
+        trip.route_steps_json = json.dumps(filtered_steps)
+
+        await record_escrow_event(
+            db,
+            event_type=EscrowEventType.DRIVER_ADVANCE_60,
+            amount_inr=advance_60_pct,
+            trip_id=trip.id,
+            user_id=current_user.id,
+            idempotency_key=f"advance-60:trip:{trip.id}",
+            metadata={"consignment_ids": ordered_ids},
+        )
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise AppError(
+            409,
+            "CONSIGNMENT_ALREADY_LOCKED",
+            "This consignment was accepted by another driver.",
+        ) from exc
+
+    for c in consignments:
+        await realtime_hub.broadcast_status_change(
+            trip_id=trip.id,
+            consignment_id=c.id,
+            new_status=ConsignmentStatus.ASSIGNED.value,
+        )
+
+    return TripAcceptResponse(
+        trip_id=trip.id,
+        status="ASSIGNED",
+        advance_amount=advance_60_pct,
+        google_maps_url=_build_google_maps_url(trip, filtered_steps),
+    )
+
+
+@router.post("/{trip_id}/decline", response_model=TripDeclineResponse)
+async def decline_trip(
+    trip_id: int,
+    current_user: User = Depends(require_verified_driver),
+    db: AsyncSession = Depends(get_db),
+) -> TripDeclineResponse:
+    """Decline a matched return trip offer."""
+    res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
+    trip = res.scalar_one_or_none()
+    if trip is None:
+        raise AppError(404, "TRIP_NOT_FOUND", "Return trip not found.", {"trip_id": trip_id})
+    if trip.driver_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You do not own this return trip.")
+    if trip.status == TripStatus.ASSIGNED:
+        raise AppError(
+            409,
+            "TRIP_ALREADY_ASSIGNED",
+            "Cannot decline a trip that has already been accepted.",
+        )
+
+    trip.status = TripStatus.DECLINED
+    await db.commit()
+    return TripDeclineResponse(trip_id=trip.id, status="DECLINED")
+
+
+@router.post("/{trip_id}/location", response_model=TripLocationResponse)
+async def stream_trip_location(
+    trip_id: int,
+    body: TripLocationRequest,
+    current_user: User = Depends(require_roles(UserRole.DRIVER)),
+    db: AsyncSession = Depends(get_db),
+) -> TripLocationResponse:
+    """Ingest driver GPS coordinates into Redis Geo and broadcast over WebSocket."""
+    res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
+    trip = res.scalar_one_or_none()
+    if trip is None:
+        raise AppError(404, "TRIP_NOT_FOUND", "Return trip not found.", {"trip_id": trip_id})
+    if trip.driver_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "Only the assigned driver can stream GPS for this trip.")
+    if trip.status not in {TripStatus.ASSIGNED, TripStatus.IN_PROGRESS}:
+        raise AppError(
+            400,
+            "TRIP_NOT_ACTIVE",
+            f"GPS updates are only accepted for active trips (current: {trip.status.value}).",
+        )
+
+    remain_km = haversine_km(body.lat, body.lon, trip.dest_lat, trip.dest_lon) * ROAD_CIRCUITY_FACTOR
+    effective_speed = max(body.speed_kmh, HIGHWAY_AVG_KMH * 0.6)
+    eta_minutes = max(1, int(round((remain_km / effective_speed) * 60.0)))
+
+    ts = await realtime_hub.set_trip_location(
+        trip_id=trip.id,
+        lat=body.lat,
+        lon=body.lon,
+        speed_kmh=body.speed_kmh,
+        heading=body.heading,
+        eta_minutes=eta_minutes,
+    )
+
+    trip.last_lat = body.lat
+    trip.last_lon = body.lon
+    trip.last_speed_kmh = body.speed_kmh
+    trip.last_heading = body.heading
+    trip.last_location_at = datetime.now(timezone.utc)
+    trip.eta_minutes = eta_minutes
+    if trip.status == TripStatus.ASSIGNED:
+        trip.status = TripStatus.IN_PROGRESS
+
+    cons_res = await db.execute(
+        select(Consignment).where(
+            Consignment.assigned_trip_id == trip.id,
+            Consignment.status == ConsignmentStatus.PICKED_UP,
+        )
+    )
+    in_transit_ids: list[int] = []
+    for c in cons_res.scalars().all():
+        c.status = ConsignmentStatus.IN_TRANSIT
+        in_transit_ids.append(c.id)
+
+    await db.commit()
+
+    for cid in in_transit_ids:
+        await realtime_hub.broadcast_status_change(
+            trip_id=trip.id,
+            consignment_id=cid,
+            new_status=ConsignmentStatus.IN_TRANSIT.value,
+        )
+
+    await realtime_hub.broadcast_location_update(
+        trip_id=trip.id,
+        lat=body.lat,
+        lon=body.lon,
+        speed_kmh=body.speed_kmh,
+        eta_minutes=eta_minutes,
+        timestamp=ts,
+    )
+    return TripLocationResponse(ok=True)
