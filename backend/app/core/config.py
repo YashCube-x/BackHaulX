@@ -1,8 +1,10 @@
 """Application configuration loaded from environment variables."""
 
 from functools import lru_cache
+from typing import Annotated
+
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -30,7 +32,7 @@ class Settings(BaseSettings):
     enforce_geofence: bool = False
     bot_webhook_secret: str = "backhaulx-bot-webhook-dev-secret"
     payment_webhook_secret: str = "backhaulx-razorpayx-dev-secret"
-    cors_origins: list[str] = [
+    cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:3000",
         "http://localhost:3100",
         "http://127.0.0.1:3000",
