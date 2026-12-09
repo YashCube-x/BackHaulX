@@ -196,6 +196,7 @@ async def get_consignment_invoice(
         "sac_code": "996511",
         "gst_rate_pct": gst_rate_pct,
         "consignment_id": consignment.id,
+        "tracking_code": consignment.tracking_code,
         "title": consignment.title,
         "status": consignment.status.value,
         "settlement_status": consignment.settlement_status.value,

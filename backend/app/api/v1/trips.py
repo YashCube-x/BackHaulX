@@ -50,6 +50,7 @@ router = APIRouter(prefix="/trips", tags=["Trips"])
 def _to_driver_consignment(item: Consignment) -> DriverConsignmentItem:
     return DriverConsignmentItem(
         id=item.id,
+        tracking_code=item.tracking_code,
         title=item.title,
         status=item.status,
         weight_kg=item.weight_kg,

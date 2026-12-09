@@ -12,7 +12,11 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.core.security import require_roles
+from app.core.security import (
+    create_ws_tracking_token,
+    get_optional_current_user,
+    require_roles,
+)
 from app.db.base import (
     ConsignmentStatus,
     EscrowEventType,
@@ -69,6 +73,7 @@ def _validate_pod_url(url: str) -> str:
 def _to_summary(item: Consignment) -> ConsignmentSummary:
     return ConsignmentSummary(
         id=item.id,
+        tracking_code=item.tracking_code,
         title=item.title,
         status=item.status,
         weight_kg=item.weight_kg,
@@ -164,6 +169,7 @@ async def create_consignment(
 
     return CreateConsignmentResponse(
         id=consignment.id,
+        tracking_code=consignment.tracking_code,
         status=consignment.status,
         pickup_otp=consignment.pickup_otp,
         delivery_otp=consignment.delivery_otp,
@@ -188,21 +194,49 @@ async def list_my_consignments(
 
 @router.get("/{id}/track", response_model=ConsignmentTrackResponse)
 async def track_consignment(
-    id: int,
+    id: str,
+    current_user: User | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ConsignmentTrackResponse:
-    """Public live tracking snapshot for /track/[id] (API_CONTRACTS.md 3B)."""
-    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    """Live tracking snapshot by opaque tracking_code (public) or numeric id (authorized participants)."""
+    lookup = id.strip()
+    lookup_by_numeric_id = lookup.isdigit()
+    if lookup_by_numeric_id:
+        res = await db.execute(select(Consignment).where(Consignment.id == int(lookup)))
+    else:
+        res = await db.execute(
+            select(Consignment).where(Consignment.tracking_code == lookup.upper())
+        )
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(
             404,
             "CONSIGNMENT_NOT_FOUND",
             "Consignment not found.",
-            {"consignment_id": id},
+            {"tracking_id": lookup},
         )
 
     trip_id = consignment.assigned_trip_id
+    trip: ReturnTrip | None = None
+    if trip_id is not None:
+        trip_res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
+        trip = trip_res.scalar_one_or_none()
+
+    # Prevent unauthenticated enumeration of sequential numeric consignment IDs.
+    if lookup_by_numeric_id:
+        is_authorized = current_user is not None and (
+            current_user.role == UserRole.ADMIN
+            or consignment.shipper_id == current_user.id
+            or (trip is not None and trip.driver_id == current_user.id)
+        )
+        if not is_authorized:
+            raise AppError(
+                404,
+                "CONSIGNMENT_NOT_FOUND",
+                "Consignment not found.",
+                {"tracking_id": lookup},
+            )
+
     driver_name: str | None = None
     vehicle_reg: str | None = None
     eta_minutes: int | None = None
@@ -215,38 +249,37 @@ async def track_consignment(
         ]
     )
 
-    if trip_id is not None:
-        trip_res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
-        trip = trip_res.scalar_one_or_none()
-        if trip is not None:
-            if trip.route_polyline:
-                route_polyline = trip.route_polyline
-            eta_minutes = trip.eta_minutes or int(round(trip.baseline_duration_min or 0)) or None
-            last_lat = trip.last_lat
-            last_lon = trip.last_lon
+    if trip is not None:
+        if trip.route_polyline:
+            route_polyline = trip.route_polyline
+        eta_minutes = trip.eta_minutes or int(round(trip.baseline_duration_min or 0)) or None
+        last_lat = trip.last_lat
+        last_lon = trip.last_lon
 
-            live = await realtime_hub.get_trip_location(trip.id)
-            if live is not None:
-                last_lat = live.get("lat", last_lat)
-                last_lon = live.get("lon", last_lon)
-                if live.get("eta_minutes") is not None:
-                    eta_minutes = live["eta_minutes"]
+        live = await realtime_hub.get_trip_location(trip.id)
+        if live is not None:
+            last_lat = live.get("lat", last_lat)
+            last_lon = live.get("lon", last_lon)
+            if live.get("eta_minutes") is not None:
+                eta_minutes = live["eta_minutes"]
 
-            drv_res = await db.execute(
-                select(User)
-                .options(selectinload(User.driver_profile))
-                .where(User.id == trip.driver_id)
-            )
-            driver = drv_res.scalar_one_or_none()
-            if driver is not None:
-                driver_name = driver.name
-                if driver.driver_profile is not None:
-                    vehicle_reg = driver.driver_profile.vehicle_reg
+        drv_res = await db.execute(
+            select(User)
+            .options(selectinload(User.driver_profile))
+            .where(User.id == trip.driver_id)
+        )
+        driver = drv_res.scalar_one_or_none()
+        if driver is not None:
+            driver_name = driver.name
+            if driver.driver_profile is not None:
+                vehicle_reg = driver.driver_profile.vehicle_reg
 
     return ConsignmentTrackResponse(
         id=consignment.id,
+        tracking_code=consignment.tracking_code,
         status=consignment.status,
         trip_id=trip_id,
+        ws_token=create_ws_tracking_token(trip_id) if trip_id is not None else None,
         driver_name=driver_name,
         vehicle_reg=vehicle_reg,
         eta_minutes=eta_minutes,

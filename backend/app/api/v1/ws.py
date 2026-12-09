@@ -6,7 +6,11 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
 from app.core.errors import AppError
-from app.core.security import decode_access_token, is_token_revoked
+from app.core.security import (
+    decode_access_token,
+    is_token_revoked,
+    verify_ws_tracking_token,
+)
 from app.db.base import TripStatus, UserRole
 from app.db.session import get_db
 from app.models.logistics import ReturnTrip
@@ -30,6 +34,7 @@ async def _load_trip(websocket: WebSocket, trip_id: int) -> ReturnTrip | None:
 async def track_trip_websocket(websocket: WebSocket, trip_id: int) -> None:
     """Stream real-time LOCATION_UPDATE and STATUS_CHANGE events for a trip."""
     token = websocket.query_params.get("token")
+    ws_token = websocket.query_params.get("ws_token")
     token_payload: dict | None = None
     if token:
         try:
@@ -40,6 +45,10 @@ async def track_trip_websocket(websocket: WebSocket, trip_id: int) -> None:
         except AppError:
             await websocket.close(code=1008, reason="Invalid authentication token")
             return
+
+    if ws_token is not None and not verify_ws_tracking_token(ws_token, trip_id):
+        await websocket.close(code=1008, reason="Invalid tracking token")
+        return
 
     trip = await _load_trip(websocket, trip_id)
 

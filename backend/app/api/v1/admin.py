@@ -258,6 +258,7 @@ async def get_control_tower_snapshot(
         "consignments": [
             {
                 "id": c.id,
+                "tracking_code": c.tracking_code,
                 "title": c.title,
                 "status": c.status.value,
                 "weight_kg": c.weight_kg,

@@ -1,6 +1,7 @@
 """Logistics ORM models: ReturnTrip, Consignment, TripAssignment, PodRecord, EscrowLedger, HubScan."""
 
 from datetime import datetime, timezone
+import secrets
 
 from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -17,6 +18,15 @@ from app.db.types import geo_column
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+_TRACKING_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+
+def generate_tracking_code() -> str:
+    """Generate an opaque, non-enumerable consignment tracking code (e.g. BHX-7K9P2M4X)."""
+    suffix = "".join(secrets.choice(_TRACKING_ALPHABET) for _ in range(8))
+    return f"BHX-{suffix}"
 
 
 class ReturnTrip(Base):
@@ -82,6 +92,13 @@ class Consignment(Base):
     __tablename__ = "consignments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracking_code: Mapped[str] = mapped_column(
+        String(20),
+        unique=True,
+        nullable=False,
+        index=True,
+        default=generate_tracking_code,
+    )
     shipper_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )

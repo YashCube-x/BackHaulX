@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -127,10 +128,30 @@ async def test_websocket_receives_location_and_status_events(
                 assert ev2["consignment_id"] == consignment.id
                 assert ev2["new_status"] == "PICKED_UP"
 
-            # Verify REST tracking snapshot reflects live coordinates while override is active
-            trk = sync_client.get(f"/api/v1/consignments/{consignment.id}/track")
+            # Verify unauthenticated numeric ID is blocked while opaque tracking_code succeeds
+            unauth_num = sync_client.get(f"/api/v1/consignments/{consignment.id}/track")
+            assert unauth_num.status_code == 404
+
+            trk = sync_client.get(f"/api/v1/consignments/{consignment.tracking_code}/track")
             assert trk.status_code == 200
-            assert trk.json()["last_lat"] == 27.1452
-            assert trk.json()["last_lon"] == 78.3891
+            trk_body = trk.json()
+            assert trk_body["last_lat"] == 27.1452
+            assert trk_body["last_lon"] == 78.3891
+            assert trk_body["ws_token"]
+
+            with sync_client.websocket_connect(
+                f"/ws/track/{trip.id}?ws_token={trk_body['ws_token']}"
+            ) as ws_tok:
+                snap = ws_tok.receive_json()
+                assert snap["event"] == "LOCATION_UPDATE"
+                assert snap["lat"] == 27.1452
+                ws_tok.send_text("ping")
+                assert ws_tok.receive_text() == "pong"
+
+            with pytest.raises(Exception):
+                with sync_client.websocket_connect(
+                    f"/ws/track/{trip.id}?ws_token=tampered-token"
+                ):
+                    pass
     finally:
         app.dependency_overrides.clear()

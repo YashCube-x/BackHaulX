@@ -1,7 +1,10 @@
 """Security helpers: password hashing, JWT tokens, and RBAC/KYC dependencies."""
 
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 import re
+import time
 from typing import Callable
 from uuid import uuid4
 
@@ -175,6 +178,40 @@ async def get_current_user(
         raise AppError(401, "INVALID_TOKEN", "Token role does not match account.")
 
     return user
+
+
+async def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """Resolve authenticated User if Bearer header is present, otherwise return None."""
+    if credentials is None or not credentials.credentials:
+        return None
+    return await get_current_user(credentials, db)
+
+
+def create_ws_tracking_token(trip_id: int, ttl_seconds: int = 24 * 3600) -> str:
+    """Issue a short-lived HMAC token scoped to trip_id for public /ws/track/{trip_id}."""
+    exp = int(time.time()) + max(60, ttl_seconds)
+    msg = f"ws:{trip_id}:{exp}".encode("utf-8")
+    sig = hmac.new(get_settings().jwt_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def verify_ws_tracking_token(token: str | None, trip_id: int) -> bool:
+    """Verify a scoped HMAC tracking token for trip_id."""
+    if not token or "." not in token:
+        return False
+    exp_str, sig = token.split(".", 1)
+    try:
+        exp = int(exp_str)
+    except ValueError:
+        return False
+    if exp < int(time.time()):
+        return False
+    msg = f"ws:{trip_id}:{exp}".encode("utf-8")
+    expected = hmac.new(get_settings().jwt_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig.strip(), expected)
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[..., User]:
