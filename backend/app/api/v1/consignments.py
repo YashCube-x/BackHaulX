@@ -6,7 +6,7 @@ import secrets
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -22,7 +22,7 @@ from app.db.base import (
 )
 from app.db.session import get_db
 from app.db.types import point_ewkt
-from app.models.logistics import Consignment, PodRecord, ReturnTrip
+from app.models.logistics import Consignment, PodRecord, ReturnTrip, TripAssignment
 from app.models.user import User
 from app.schemas.consignment import (
     ConsignmentSummary,
@@ -41,6 +41,7 @@ from app.services.geo import encode_polyline, haversine_m
 from app.services.pricing import compute_consignment_quote
 from app.services.realtime import realtime_hub
 from app.services.state_machine import ensure_consignment_transition
+from app.services.trip_sync import recalculate_trip_after_consignment_change
 
 router = APIRouter(prefix="/consignments", tags=["Consignments"])
 
@@ -251,8 +252,13 @@ async def _load_driver_consignment(
     db: AsyncSession,
     consignment_id: int,
     driver_id: int,
+    *,
+    for_update: bool = False,
 ) -> tuple[Consignment, ReturnTrip]:
-    res = await db.execute(select(Consignment).where(Consignment.id == consignment_id))
+    stmt = select(Consignment).where(Consignment.id == consignment_id)
+    if for_update and db.bind is not None and db.bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    res = await db.execute(stmt)
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(
@@ -268,9 +274,10 @@ async def _load_driver_consignment(
             "Consignment is not assigned to any trip yet.",
             {"current_status": consignment.status.value},
         )
-    trip_res = await db.execute(
-        select(ReturnTrip).where(ReturnTrip.id == consignment.assigned_trip_id)
-    )
+    trip_stmt = select(ReturnTrip).where(ReturnTrip.id == consignment.assigned_trip_id)
+    if for_update and db.bind is not None and db.bind.dialect.name == "postgresql":
+        trip_stmt = trip_stmt.with_for_update()
+    trip_res = await db.execute(trip_stmt)
     trip = trip_res.scalar_one_or_none()
     if trip is None or trip.driver_id != driver_id:
         raise AppError(
@@ -289,7 +296,7 @@ async def verify_pickup(
     db: AsyncSession = Depends(get_db),
 ) -> PickupVerifyResponse:
     """Verify 4-digit Pickup OTP and transition consignment to PICKED_UP."""
-    consignment, trip = await _load_driver_consignment(db, id, current_user.id)
+    consignment, trip = await _load_driver_consignment(db, id, current_user.id, for_update=True)
     ensure_consignment_transition(consignment.status, ConsignmentStatus.PICKED_UP)
 
     if consignment.otp_failed_attempts >= MAX_OTP_ATTEMPTS:
@@ -358,7 +365,7 @@ async def verify_delivery(
     db: AsyncSession = Depends(get_db),
 ) -> DeliverVerifyResponse:
     """Verify 4-digit Delivery OTP + e-PoD photo and settle consignment."""
-    consignment, trip = await _load_driver_consignment(db, id, current_user.id)
+    consignment, trip = await _load_driver_consignment(db, id, current_user.id, for_update=True)
     ensure_consignment_transition(consignment.status, ConsignmentStatus.DELIVERED)
 
     if consignment.otp_failed_attempts >= MAX_OTP_ATTEMPTS:
@@ -456,8 +463,11 @@ async def cancel_consignment(
     ),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str | int]:
-    """Cancel a consignment prior to pickup and record refund."""
-    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    """Cancel a consignment prior to pickup, detach TripAssignment, and record refund."""
+    stmt = select(Consignment).where(Consignment.id == id)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    res = await db.execute(stmt)
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
@@ -465,16 +475,37 @@ async def cancel_consignment(
         raise AppError(403, "FORBIDDEN", "You cannot cancel another user's consignment.")
 
     ensure_consignment_transition(consignment.status, ConsignmentStatus.CANCELLED)
+    prev_trip_id = consignment.assigned_trip_id
+    await db.execute(
+        delete(TripAssignment).where(TripAssignment.consignment_id == consignment.id)
+    )
     consignment.status = ConsignmentStatus.CANCELLED
     consignment.assigned_trip_id = None
+    consignment.settlement_status = SettlementStatus.PENDING
 
     await record_escrow_event(
         db,
         event_type=EscrowEventType.REFUND,
         amount_inr=consignment.offered_rate,
         consignment_id=consignment.id,
+        trip_id=prev_trip_id,
         user_id=consignment.shipper_id,
         idempotency_key=f"refund:consignment:{consignment.id}",
     )
+
+    if prev_trip_id is not None:
+        t_stmt = select(ReturnTrip).where(ReturnTrip.id == prev_trip_id)
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            t_stmt = t_stmt.with_for_update()
+        prev_trip = (await db.execute(t_stmt)).scalar_one_or_none()
+        if prev_trip is not None:
+            await recalculate_trip_after_consignment_change(db, prev_trip)
+
     await db.commit()
+    if prev_trip_id is not None:
+        await realtime_hub.broadcast_status_change(
+            trip_id=prev_trip_id,
+            consignment_id=consignment.id,
+            new_status=ConsignmentStatus.CANCELLED.value,
+        )
     return {"id": consignment.id, "status": ConsignmentStatus.CANCELLED.value}

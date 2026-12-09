@@ -6,7 +6,8 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
 from app.core.errors import AppError
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, is_token_revoked
+from app.db.base import TripStatus, UserRole
 from app.db.session import get_db
 from app.models.logistics import ReturnTrip
 from app.services.realtime import realtime_hub
@@ -29,9 +30,13 @@ async def _load_trip(websocket: WebSocket, trip_id: int) -> ReturnTrip | None:
 async def track_trip_websocket(websocket: WebSocket, trip_id: int) -> None:
     """Stream real-time LOCATION_UPDATE and STATUS_CHANGE events for a trip."""
     token = websocket.query_params.get("token")
+    token_payload: dict | None = None
     if token:
         try:
-            decode_access_token(token)
+            token_payload = decode_access_token(token)
+            if await is_token_revoked(token_payload.get("jti")):
+                await websocket.close(code=1008, reason="Token revoked")
+                return
         except AppError:
             await websocket.close(code=1008, reason="Invalid authentication token")
             return
@@ -41,6 +46,17 @@ async def track_trip_websocket(websocket: WebSocket, trip_id: int) -> None:
     if trip is None:
         await websocket.close(code=1008, reason="Trip not found")
         return
+
+    # Public tracking applies only once a trip is ASSIGNED or IN_PROGRESS;
+    # unstarted/private trip offers require the owning driver or an ADMIN token.
+    if trip.status not in {TripStatus.ASSIGNED, TripStatus.IN_PROGRESS}:
+        is_allowed = token_payload is not None and (
+            token_payload.get("role") == UserRole.ADMIN.value
+            or str(trip.driver_id) == str(token_payload.get("sub"))
+        )
+        if not is_allowed:
+            await websocket.close(code=1008, reason="Trip tracking unavailable")
+            return
 
     await realtime_hub.connect(trip_id, websocket)
     try:

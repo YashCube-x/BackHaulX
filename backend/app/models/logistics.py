@@ -50,6 +50,7 @@ class ReturnTrip(Base):
     baseline_distance_km: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     baseline_duration_min: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     gross_billing_inr: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    detour_km: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     detour_cost_inr: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     net_profit_inr: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     advance_60_pct_inr: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)

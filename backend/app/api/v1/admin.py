@@ -3,22 +3,24 @@
 import math
 from typing import Any
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.core.security import require_roles
-from app.db.base import ConsignmentStatus, KycStatus, TripStatus, UserRole
+from app.db.base import ConsignmentStatus, KycStatus, SettlementStatus, TripStatus, UserRole
 from app.db.session import get_db
 from app.models.logistics import Consignment, ReturnTrip, TripAssignment
 from app.models.user import DriverProfile, User
 from app.schemas.auth import AdminCreateUserRequest, AuthUserSchema
 from app.schemas.kyc import AdminDriverKycPatchRequest, AdminDriverKycPatchResponse
-from app.services.geo import decode_polyline
+from app.services.geo import decode_polyline, downsample_route
 from app.services.realtime import realtime_hub
+from app.services.trip_sync import recalculate_trip_after_consignment_change
+from app.services.uploads import sign_upload_url
 from app.services.users import create_user_account
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -132,7 +134,7 @@ async def list_drivers_for_kyc(
                 "vehicle_reg": prof.vehicle_reg if prof else None,
                 "vehicle_model": prof.vehicle_model if prof else None,
                 "capacity_kg": prof.capacity_kg if prof else None,
-                "doc_url": prof.doc_url if prof else None,
+                "doc_url": sign_upload_url(prof.doc_url) if prof else None,
             }
         )
     return items
@@ -163,22 +165,59 @@ def _corridor_buffer_geojson(
 
 @router.get("/control-tower")
 async def get_control_tower_snapshot(
+    limit: int = Query(default=100, ge=1, le=500),
     _: User = Depends(require_roles(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Return active corridors, GeoJSON routes/buffers, consignments, and platform economics."""
-    trips_res = await db.execute(select(ReturnTrip).order_by(ReturnTrip.created_at.desc()))
-    cons_res = await db.execute(select(Consignment).order_by(Consignment.created_at.desc()))
+    total_consignments = int(
+        (await db.execute(select(func.count(Consignment.id)))).scalar_one() or 0
+    )
+    total_savings_raw = (
+        await db.execute(
+            select(func.coalesce(func.sum(Consignment.market_rate_inr - Consignment.offered_rate), 0.0))
+        )
+    ).scalar_one()
+    active_trips_count = int(
+        (
+            await db.execute(
+                select(func.count(ReturnTrip.id)).where(
+                    ReturnTrip.status.in_(
+                        [TripStatus.MATCHED, TripStatus.ASSIGNED, TripStatus.IN_PROGRESS]
+                    )
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+    totals_row = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(ReturnTrip.gross_billing_inr), 0.0),
+                func.coalesce(func.sum(ReturnTrip.net_profit_inr), 0.0),
+            ).where(ReturnTrip.status != TripStatus.DECLINED)
+        )
+    ).one()
+
+    trips_res = await db.execute(
+        select(ReturnTrip).order_by(ReturnTrip.created_at.desc()).limit(limit)
+    )
+    cons_res = await db.execute(
+        select(Consignment).order_by(Consignment.created_at.desc()).limit(limit)
+    )
     trips = list(trips_res.scalars().all())
     consignments = list(cons_res.scalars().all())
 
+    live_map = await realtime_hub.get_trip_locations_batch([t.id for t in trips])
+
     trip_features: list[dict[str, Any]] = []
     for t in trips:
-        pts = decode_polyline(t.route_polyline or "") or [
+        raw_pts = decode_polyline(t.route_polyline or "") or [
             (t.origin_lat, t.origin_lon),
             (t.dest_lat, t.dest_lon),
         ]
-        live = await realtime_hub.get_trip_location(t.id)
+        pts = downsample_route(raw_pts, max_points=120)
+        live = live_map.get(t.id)
         last_lat = live["lat"] if live else t.last_lat
         last_lon = live["lon"] if live else t.last_lon
         trip_features.append(
@@ -203,24 +242,14 @@ async def get_control_tower_snapshot(
             }
         )
 
-    total_savings = round(
-        sum(max(0.0, c.market_rate_inr - c.offered_rate) for c in consignments), 2
-    )
-    total_gross = round(
-        sum(t.gross_billing_inr for t in trips if t.status != TripStatus.DECLINED), 2
-    )
-    total_driver_profit = round(
-        sum(t.net_profit_inr for t in trips if t.status != TripStatus.DECLINED), 2
-    )
+    total_savings = round(max(0.0, float(total_savings_raw or 0.0)), 2)
+    total_gross = round(float(totals_row[0] or 0.0), 2)
+    total_driver_profit = round(float(totals_row[1] or 0.0), 2)
 
     return {
         "metrics": {
-            "total_consignments": len(consignments),
-            "active_trips": sum(
-                1
-                for t in trips
-                if t.status in {TripStatus.MATCHED, TripStatus.ASSIGNED, TripStatus.IN_PROGRESS}
-            ),
+            "total_consignments": total_consignments,
+            "active_trips": active_trips_count,
             "total_gross_billing_inr": total_gross,
             "total_shipper_savings_inr": total_savings,
             "total_driver_profit_inr": total_driver_profit,
@@ -255,17 +284,26 @@ async def admin_reassign_consignment(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Manually release or reassign a consignment to another trip."""
-    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
+    stmt = select(Consignment).where(Consignment.id == id)
+    if is_pg:
+        stmt = stmt.with_for_update()
+    res = await db.execute(stmt)
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
-    if consignment.status in {ConsignmentStatus.DELIVERED, ConsignmentStatus.SETTLED}:
+    if consignment.status in {
+        ConsignmentStatus.DELIVERED,
+        ConsignmentStatus.SETTLED,
+        ConsignmentStatus.CANCELLED,
+    }:
         raise AppError(
             400,
             "INVALID_STATE_TRANSITION",
-            "Delivered or settled consignments cannot be reassigned.",
+            "Delivered, settled, or cancelled consignments cannot be reassigned.",
         )
 
+    old_trip_id = consignment.assigned_trip_id
     await db.execute(
         delete(TripAssignment).where(TripAssignment.consignment_id == consignment.id)
     )
@@ -273,15 +311,42 @@ async def admin_reassign_consignment(
     if body.new_trip_id is None:
         consignment.assigned_trip_id = None
         consignment.status = ConsignmentStatus.CREATED
+        consignment.settlement_status = SettlementStatus.PENDING
     else:
-        trip_res = await db.execute(
-            select(ReturnTrip).where(ReturnTrip.id == body.new_trip_id)
-        )
-        new_trip = trip_res.scalar_one_or_none()
+        t_stmt = select(ReturnTrip).where(ReturnTrip.id == body.new_trip_id)
+        if is_pg:
+            t_stmt = t_stmt.with_for_update()
+        new_trip = (await db.execute(t_stmt)).scalar_one_or_none()
         if new_trip is None:
             raise AppError(404, "TRIP_NOT_FOUND", "Target trip not found.")
+        if new_trip.status not in {
+            TripStatus.MATCHED,
+            TripStatus.ASSIGNED,
+            TripStatus.IN_PROGRESS,
+        }:
+            raise AppError(
+                409,
+                "TRIP_NOT_AVAILABLE",
+                f"Cannot assign consignment to trip in status {new_trip.status.value}.",
+            )
+        existing_res = await db.execute(
+            select(Consignment).where(
+                Consignment.assigned_trip_id == new_trip.id,
+                Consignment.id != consignment.id,
+            )
+        )
+        used_kg = sum(c.weight_kg for c in existing_res.scalars().all())
+        if used_kg + consignment.weight_kg > new_trip.vehicle_capacity_kg:
+            raise AppError(
+                400,
+                "CAPACITY_EXCEEDED",
+                "Target trip does not have enough capacity for this consignment.",
+            )
         consignment.assigned_trip_id = new_trip.id
         consignment.status = ConsignmentStatus.ASSIGNED
+        consignment.settlement_status = SettlementStatus.ADVANCE_PAID
+        if new_trip.status == TripStatus.MATCHED:
+            new_trip.status = TripStatus.ASSIGNED
         db.add(
             TripAssignment(
                 trip_id=new_trip.id,
@@ -290,8 +355,24 @@ async def admin_reassign_consignment(
                 allocated_revenue_inr=consignment.offered_rate,
             )
         )
+        await db.flush()
+        await recalculate_trip_after_consignment_change(db, new_trip)
+
+    if old_trip_id is not None and old_trip_id != body.new_trip_id:
+        old_stmt = select(ReturnTrip).where(ReturnTrip.id == old_trip_id)
+        if is_pg:
+            old_stmt = old_stmt.with_for_update()
+        old_trip = (await db.execute(old_stmt)).scalar_one_or_none()
+        if old_trip is not None:
+            await recalculate_trip_after_consignment_change(db, old_trip)
 
     await db.commit()
+    for notify_trip_id in {tid for tid in (old_trip_id, consignment.assigned_trip_id) if tid is not None}:
+        await realtime_hub.broadcast_status_change(
+            trip_id=notify_trip_id,
+            consignment_id=consignment.id,
+            new_status=consignment.status.value,
+        )
     return {
         "consignment_id": consignment.id,
         "status": consignment.status.value,

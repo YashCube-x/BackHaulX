@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { FormEvent, memo, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import {
@@ -22,7 +22,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
-import { clearAuthSession, getAccessToken, getStoredUser, isMockMode, type AuthUser } from "@/lib/api";
+import { clearAuthSession, getAccessToken, getStoredUser, type AuthUser } from "@/lib/api";
 import type { AdminConsignmentItem, AdminTripFeature } from "./AdminMap";
 
 const AdminMap = dynamic(() => import("./AdminMap"), {
@@ -67,74 +67,6 @@ interface ControlTowerData {
   trips: AdminTripFeature[];
   consignments: AdminConsignmentItem[];
 }
-
-const DEMO_CONTROL_TOWER: ControlTowerData = {
-  metrics: {
-    total_consignments: 1,
-    active_trips: 1,
-    total_gross_billing_inr: 3150,
-    total_shipper_savings_inr: 3420,
-    total_driver_profit_inr: 2650,
-  },
-  trips: [
-    {
-      trip_id: 42,
-      driver_id: 2,
-      status: "IN_PROGRESS",
-      origin_name: "Agra",
-      dest_name: "Kanpur",
-      buffer_meters: 15000,
-      gross_billing_inr: 3150,
-      detour_cost_inr: 500,
-      net_profit_inr: 2650,
-      last_lat: 27.1452,
-      last_lon: 78.3891,
-      eta_minutes: 115,
-      route_geojson: {
-        type: "LineString",
-        coordinates: [
-          [78.0081, 27.1767],
-          [78.3957, 27.1591],
-          [79.0215, 26.7855],
-          [80.3319, 26.4499],
-        ],
-      },
-      buffer_geojson: null,
-    },
-  ],
-  consignments: [
-    {
-      id: 108,
-      title: "Leather Footwear Cartons (Agra -> Kanpur)",
-      status: "IN_TRANSIT",
-      weight_kg: 1200,
-      offered_rate: 3150,
-      assigned_trip_id: 42,
-      pickup_name: "Sikandra, Agra",
-      pickup_lat: 27.2102,
-      pickup_lon: 77.9511,
-      dropoff_name: "Fazalganj, Kanpur",
-      dropoff_lat: 26.4622,
-      dropoff_lon: 80.3055,
-      otp_failed_attempts: 0,
-    },
-  ],
-};
-
-const DEMO_DRIVERS: DriverQueueItem[] = [
-  {
-    driver_id: 2,
-    name: "Rajesh Kumar",
-    phone: "+91 98765 43210",
-    email: "rajesh.driver@backhaulx.in",
-    kyc_status: "VERIFIED",
-    license_no: "UP8020150012345",
-    vehicle_reg: "UP-80-BT-4921",
-    vehicle_model: "Tata Prima 18T",
-    capacity_kg: 18000,
-    doc_url: "/uploads/seed-dl-rc.pdf",
-  },
-];
 
 async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getAccessToken();
@@ -187,6 +119,10 @@ function AdminControlTowerContent() {
   const [reassignTargets, setReassignTargets] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const busyKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    busyKeyRef.current = busyKey;
+  }, [busyKey]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -197,14 +133,11 @@ function AdminControlTowerContent() {
   const [staffPassword, setStaffPassword] = useState("");
   const [staffRole, setStaffRole] = useState<"HUB_STAFF" | "ADMIN" | "CUSTOMER">("HUB_STAFF");
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    if (isMockMode()) {
-      setData(DEMO_CONTROL_TOWER);
-      setDrivers(DEMO_DRIVERS);
-      setLoading(false);
-      return;
+  const loadAll = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true;
+    if (!silent) {
+      setLoading(true);
+      setError(null);
     }
     try {
       const [ct, drv] = await Promise.all([
@@ -212,11 +145,18 @@ function AdminControlTowerContent() {
         adminFetch<DriverQueueItem[]>("/api/v1/admin/drivers"),
       ]);
       setData(ct);
-      setDrivers(drv);
+      // Avoid overwriting an optimistic KYC update while its PATCH is still in flight.
+      if (!silent || !busyKeyRef.current?.startsWith("kyc-")) {
+        setDrivers(drv);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load Control Tower data.");
+      if (!silent) {
+        setError(err instanceof Error ? err.message : "Failed to load Control Tower data.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -224,11 +164,23 @@ function AdminControlTowerContent() {
     const timer = window.setTimeout(() => {
       void loadAll();
     }, 0);
-    const onMock = () => void loadAll();
-    window.addEventListener("backhaulx:mock-change", onMock);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadAll({ silent: true });
+      }
+    }, 5000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void loadAll({ silent: true });
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("backhaulx:mock-change", onMock);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
   }, [loadAll]);
 
@@ -286,22 +238,28 @@ function AdminControlTowerContent() {
   const handleKycDecision = async (driverId: number, status: "VERIFIED" | "REJECTED") => {
     setError(null);
     setNotice(null);
-    const previous = drivers;
-    // Optimistic: flip the row now so the UI answers instantly; roll back if the API refuses.
+    const prevStatus = drivers.find((d) => d.driver_id === driverId)?.kyc_status;
+    // Optimistic: flip only this driver row; roll back only this row if the API refuses.
     setDrivers((prev) => prev.map((d) => (d.driver_id === driverId ? { ...d, kyc_status: status } : d)));
-    if (isMockMode()) {
-      setNotice(`Demo: Driver #${driverId} marked ${status}.`);
-      return;
-    }
     setBusyKey(`kyc-${driverId}`);
     try {
-      await adminFetch(`/api/v1/admin/drivers/${driverId}/kyc`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
-      setNotice(`Driver #${driverId} KYC updated to ${status}.`);
+      const updated = await adminFetch<{ driver_id: number; kyc_status: "PENDING" | "VERIFIED" | "REJECTED" }>(
+        `/api/v1/admin/drivers/${driverId}/kyc`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }
+      );
+      setDrivers((prev) =>
+        prev.map((d) => (d.driver_id === driverId ? { ...d, kyc_status: updated.kyc_status } : d))
+      );
+      setNotice(`Driver #${driverId} KYC updated to ${updated.kyc_status}.`);
     } catch (err) {
-      setDrivers(previous);
+      if (prevStatus) {
+        setDrivers((prev) =>
+          prev.map((d) => (d.driver_id === driverId ? { ...d, kyc_status: prevStatus } : d))
+        );
+      }
       setError(err instanceof Error ? err.message : "Could not update KYC status.");
     } finally {
       setBusyKey(null);
@@ -313,15 +271,6 @@ function AdminControlTowerContent() {
     setNotice(null);
     const newTripId = tripIdStr ? Number(tripIdStr) : null;
     setBusyKey(`reassign-${consignmentId}`);
-    if (isMockMode()) {
-      setNotice(
-        newTripId
-          ? `Demo: Consignment #${consignmentId} reassigned to Trip #${newTripId}.`
-          : `Demo: Consignment #${consignmentId} released back to CREATED.`
-      );
-      setBusyKey(null);
-      return;
-    }
     try {
       await adminFetch(`/api/v1/admin/consignments/${consignmentId}/reassign`, {
         method: "POST",
@@ -347,11 +296,6 @@ function AdminControlTowerContent() {
     setError(null);
     setNotice(null);
     setBusyKey(`otp-${consignmentId}`);
-    if (isMockMode()) {
-      setNotice(`Demo: OTP lock cleared for consignment #${consignmentId}.`);
-      setBusyKey(null);
-      return;
-    }
     try {
       await adminFetch(`/api/v1/admin/consignments/${consignmentId}/reset-otp-lock`, {
         method: "POST",
@@ -370,15 +314,6 @@ function AdminControlTowerContent() {
     setError(null);
     setNotice(null);
     setBusyKey("staff-create");
-    if (isMockMode()) {
-      setNotice(`Demo: Created ${staffRole} user (${staffEmail}).`);
-      setStaffName("");
-      setStaffPhone("");
-      setStaffEmail("");
-      setStaffPassword("");
-      setBusyKey(null);
-      return;
-    }
     try {
       const created = await adminFetch<{ id: number; email: string; role: string }>(
         "/api/v1/admin/users",

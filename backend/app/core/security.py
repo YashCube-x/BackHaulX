@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 import re
 from typing import Callable
+from uuid import uuid4
 
 import bcrypt
 import jwt
@@ -52,6 +53,7 @@ def _create_token(
         "sub": str(user_id),
         "role": role.value,
         "type": token_type,
+        "jti": uuid4().hex,
         "iat": now,
         "exp": now + expires_delta,
     }
@@ -80,8 +82,8 @@ def create_refresh_token(user_id: int, role: UserRole) -> str:
     )
 
 
-def decode_access_token(token: str) -> dict:
-    """Decode and validate an access JWT, raising AppError on failure."""
+def _decode_token(token: str, expected_type: str) -> dict:
+    """Decode and validate a JWT of expected_type, raising AppError on failure."""
     settings = get_settings()
     try:
         payload = jwt.decode(
@@ -94,9 +96,54 @@ def decode_access_token(token: str) -> dict:
     except jwt.InvalidTokenError as exc:
         raise AppError(401, "INVALID_TOKEN", "Invalid authentication token.") from exc
 
-    if payload.get("type") != "access" or not payload.get("sub") or not payload.get("role"):
+    if payload.get("type") != expected_type or not payload.get("sub") or not payload.get("role"):
         raise AppError(401, "INVALID_TOKEN", "Invalid authentication token claims.")
     return payload
+
+
+def decode_access_token(token: str) -> dict:
+    """Decode and validate an access JWT, raising AppError on failure."""
+    return _decode_token(token, "access")
+
+
+def decode_refresh_token(token: str) -> dict:
+    """Decode and validate a refresh JWT, raising AppError on failure."""
+    return _decode_token(token, "refresh")
+
+
+_revoked_jtis: set[str] = set()
+
+
+async def revoke_token_jti(jti: str | None, ttl_seconds: int = 7 * 24 * 3600) -> None:
+    """Revoke a JWT ID in Redis (with in-memory fallback)."""
+    if not jti:
+        return
+    _revoked_jtis.add(jti)
+    from app.services.realtime import realtime_hub
+
+    client = await realtime_hub.get_redis()
+    if client is not None:
+        try:
+            await client.setex(f"backhaulx:revoked_jti:{jti}", max(60, ttl_seconds), "1")
+        except Exception:
+            pass
+
+
+async def is_token_revoked(jti: str | None) -> bool:
+    """Return True if a JWT ID has been revoked via logout/rotation."""
+    if not jti:
+        return False
+    if jti in _revoked_jtis:
+        return True
+    from app.services.realtime import realtime_hub
+
+    client = await realtime_hub.get_redis()
+    if client is not None:
+        try:
+            return bool(await client.exists(f"backhaulx:revoked_jti:{jti}"))
+        except Exception:
+            pass
+    return False
 
 
 async def get_current_user(
@@ -108,6 +155,8 @@ async def get_current_user(
         raise AppError(401, "UNAUTHORIZED", "Authentication required. Please sign in.")
 
     payload = decode_access_token(credentials.credentials)
+    if await is_token_revoked(payload.get("jti")):
+        raise AppError(401, "TOKEN_REVOKED", "Your session was signed out. Please sign in again.")
     try:
         user_id = int(payload["sub"])
     except (TypeError, ValueError) as exc:

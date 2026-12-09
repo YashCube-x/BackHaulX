@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 3 active-trip hydration & idempotent accept on `suryansh/m3-active-trip-backend`
-- **Next Up:** Merge `suryansh/contract-active-trip` first, then `suryansh/m3-active-trip-backend`, then Suyash updates Driver PWA (`DriverContext` + Accept guard).
+- **Active Phase:** Long-corridor forward matching, `/admin` auto-sync, `/auth/me` + `/auth/refresh` + `/auth/logout`, and backend hardening on `suryansh/fix-long-corridor-matching`
+- **Next Up:** Merge `suryansh/contract-auth-session` first, then `suryansh/fix-long-corridor-matching`, then Suyash can delete the temporary `isMockMode()` shim in `frontend/src/lib/api.ts`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Modules 1–4, 7, 10–12: Corridor/direction matching, `/admin` auto-sync & backend hardening
+- What Changed: `backend/app/services/{geo,optimizer,realtime,uploads,trip_sync}.py`, `backend/app/api/v1/{auth,admin,consignments,trips,payments,uploads,bot,ws}.py`, `backend/app/core/{config,security}.py`, `backend/app/models/logistics.py`, `backend/app/schemas/auth.py`, `backend/app/main.py`, `backend/app/seed.py`, `backend/alembic/versions/0003_m3_trip_detour_km.py`, `backend/tests/*`, `frontend/src/app/admin/page.tsx` (`31 passed` in `pytest`, `eslint` + `next build` clean).
+- Contract Impact: Additive auth endpoints (`GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`) and signed/auth protection on `GET /uploads/{prefix}/{filename}` proposed in `suryansh/contract-auth-session` (merge contract PR first).
+- Action needed: Suyash: `frontend/src/app/admin/page.tsx` no longer imports `isMockMode` or `DEMO_*`, so you can delete the temporary `isMockMode()` shim in `frontend/src/lib/api.ts`. Monika: run `cd backend && alembic upgrade head && pytest -q` (new migration `0003_m3_trip_detour_km`).
 
 ### [2026-12-09] — Module 3: GET /api/v1/trips/active & Idempotent Same-Driver Accept
 - What Changed: `backend/app/api/v1/trips.py`, `backend/app/schemas/trip.py`, `backend/tests/test_m3_ortools_locking.py` (added `GET /api/v1/trips/active` returning active `ASSIGNED`/`IN_PROGRESS` trip + loads or `null`; made `POST /api/v1/trips/{trip_id}/accept` idempotent when the same driver re-submits an already-assigned trip).

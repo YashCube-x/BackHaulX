@@ -248,3 +248,39 @@ async def test_admin_control_tower_escrow_idempotency_hub_and_bot(
     assert re.status_code == 200
     assert re.json()["status"] == "CREATED"
     assert re.json()["assigned_trip_id"] is None
+
+    await db_session.refresh(trip)
+    assert trip.status == TripStatus.CANCELLED
+    assert trip.gross_billing_inr == 0.0
+
+    # Payment webhook rejects mismatched amount and stale timestamps
+    bad_amt_payload = json.dumps(
+        {
+            "idempotency_key": "rzpx-evt-bad-amt",
+            "event_type": EscrowEventType.DRIVER_SETTLEMENT_40.value,
+            "amount_inr": 9999.0,
+            "consignment_id": consignment.id,
+        }
+    ).encode("utf-8")
+    bad_amt_sig = hmac.new(
+        settings.payment_webhook_secret.encode("utf-8"), bad_amt_payload, hashlib.sha256
+    ).hexdigest()
+    bad_amt = await client.post(
+        "/api/v1/payments/webhook",
+        content=bad_amt_payload,
+        headers={"Content-Type": "application/json", "X-BackHaulX-Signature": bad_amt_sig},
+    )
+    assert bad_amt.status_code == 422
+    assert bad_amt.json()["error_code"] == "INVALID_WEBHOOK_AMOUNT"
+
+    stale_ts = await client.post(
+        "/api/v1/payments/webhook",
+        content=bad_amt_payload,
+        headers={
+            "Content-Type": "application/json",
+            "X-BackHaulX-Signature": bad_amt_sig,
+            "X-Webhook-Timestamp": "1000000",
+        },
+    )
+    assert stale_ts.status_code == 401
+    assert stale_ts.json()["error_code"] == "STALE_WEBHOOK_TIMESTAMP"

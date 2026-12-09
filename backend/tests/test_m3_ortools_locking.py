@@ -252,13 +252,15 @@ async def test_partial_accept_decline_and_concurrent_409_lock(
     assert "google.com/maps/dir/" in winner.json()["google_maps_url"]
     assert loser.json()["error_code"] == "CONSIGNMENT_ALREADY_LOCKED"
 
-    # Driver 2 can still decline their unmatched trip offer cleanly
+    # Losing driver can still decline their unmatched trip offer cleanly
+    loser_trip_id = t2_id if r1.status_code == 200 else t1_id
+    loser_token = d2_token if r1.status_code == 200 else d1_token
     dec = await client.post(
-        f"/api/v1/trips/{t2_id}/decline",
-        headers={"Authorization": f"Bearer {d2_token}"},
+        f"/api/v1/trips/{loser_trip_id}/decline",
+        headers={"Authorization": f"Bearer {loser_token}"},
     )
     assert dec.status_code == 200
-    assert dec.json() == {"trip_id": t2_id, "status": "DECLINED"}
+    assert dec.json() == {"trip_id": loser_trip_id, "status": "DECLINED"}
 
 
 async def test_active_trip_and_idempotent_double_accept(
@@ -358,3 +360,160 @@ async def test_active_trip_and_idempotent_double_accept(
     assert len(data["consignments"]) == 1
     assert data["consignments"][0]["id"] == c1.id
     assert data["consignments"][0]["status"] == "ASSIGNED"
+
+
+def test_long_corridor_matches_same_direction_even_with_short_ui_deadline() -> None:
+    now = datetime.now(timezone.utc)
+    same_dir = Consignment(
+        id=101,
+        shipper_id=1,
+        title="Delhi -> Nashik Toys",
+        weight_kg=122,
+        pickup_name="Delhi (Okhla Phase II)",
+        pickup_lat=28.5355,
+        pickup_lon=77.2732,
+        dropoff_name="Nashik (Ambad MIDC)",
+        dropoff_lat=19.9615,
+        dropoff_lon=73.7485,
+        window_start=now,
+        window_end=now + timedelta(hours=10),
+        market_rate_inr=15000.0,
+        offered_rate=5500.0,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp="1111",
+        delivery_otp="2222",
+        settlement_status=SettlementStatus.PENDING,
+    )
+    reverse_dir = Consignment(
+        id=102,
+        shipper_id=1,
+        title="Nashik -> Delhi Reverse",
+        weight_kg=122,
+        pickup_name="Nashik (Ambad MIDC)",
+        pickup_lat=19.9615,
+        pickup_lon=73.7485,
+        dropoff_name="Delhi (Okhla Phase II)",
+        dropoff_lat=28.5355,
+        dropoff_lon=77.2732,
+        window_start=now,
+        window_end=now + timedelta(hours=10),
+        market_rate_inr=15000.0,
+        offered_rate=5500.0,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp="3333",
+        delivery_otp="4444",
+        settlement_status=SettlementStatus.PENDING,
+    )
+
+    res = solve_pdptw_bundle(
+        origin_name="Delhi",
+        origin_lat=28.5355,
+        origin_lon=77.2732,
+        dest_name="Nashik",
+        dest_lat=19.9615,
+        dest_lon=73.7485,
+        vehicle_capacity_kg=1500,
+        deadline_minutes=360,
+        baseline_distance_km=1136.01,
+        candidates=[same_dir, reverse_dir],
+    )
+    assert [c.id for c in res.selected_consignments] == [101]
+
+
+async def test_active_trip_blocks_rematch_and_cancel_cleans_assignment(
+    db_session: AsyncSession,
+    client: AsyncClient,
+    monkeypatch,
+) -> None:
+    from app.services import geo
+
+    async def _offline_route(waypoints, *, allow_network=True):
+        return await geo.fetch_osrm_route(waypoints, allow_network=False)
+
+    monkeypatch.setattr("app.api.v1.trips.fetch_osrm_route", _offline_route)
+
+    seller = User(
+        name="Cancel Seller",
+        phone="+91 98111 66666",
+        phone_normalized="+919811166666",
+        email="cancel-seller@backhaulx.in",
+        password_hash=hash_password("Seller@2026"),
+        role=UserRole.SELLER,
+    )
+    db_session.add(seller)
+    await db_session.flush()
+    now = datetime.now(timezone.utc)
+    c1 = Consignment(
+        shipper_id=seller.id,
+        title="Cancelable Load",
+        weight_kg=900,
+        pickup_name="Firozabad",
+        pickup_lat=27.1591,
+        pickup_lon=78.3957,
+        dropoff_name="Etawah",
+        dropoff_lat=26.7855,
+        dropoff_lon=79.0215,
+        pickup_geom=point_ewkt(78.3957, 27.1591),
+        dropoff_geom=point_ewkt(79.0215, 26.7855),
+        window_start=now,
+        window_end=now + timedelta(hours=8),
+        market_rate_inr=3600.0,
+        offered_rate=1800.0,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp="1111",
+        delivery_otp="2222",
+        settlement_status=SettlementStatus.PENDING,
+    )
+    db_session.add(c1)
+    await db_session.commit()
+
+    seller_token = create_access_token(seller.id, seller.role)
+    _, d_token = await _create_verified_driver(db_session, 11)
+
+    match_payload = {
+        "origin_name": "Agra",
+        "origin_lat": 27.1767,
+        "origin_lon": 78.0081,
+        "dest_name": "Kanpur",
+        "dest_lat": 26.4499,
+        "dest_lon": 80.3319,
+        "vehicle_capacity_kg": 25000,
+        "deadline_minutes": 600,
+        "buffer_meters": 15000,
+    }
+    m1 = await client.post(
+        "/api/v1/trips/match",
+        json=match_payload,
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    assert m1.status_code == 200
+    trip_id = m1.json()["trip_id"]
+    acc = await client.post(
+        f"/api/v1/trips/{trip_id}/accept",
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    assert acc.status_code == 200
+
+    # Active trip blocks matching new trips
+    rematch = await client.post(
+        "/api/v1/trips/match",
+        json=match_payload,
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    assert rematch.status_code == 409
+    assert rematch.json()["error_code"] == "DRIVER_HAS_ACTIVE_TRIP"
+
+    # Cancelling the assigned consignment frees the driver's active trip cleanly
+    cancel_res = await client.post(
+        f"/api/v1/consignments/{c1.id}/cancel",
+        headers={"Authorization": f"Bearer {seller_token}"},
+    )
+    assert cancel_res.status_code == 200
+    assert cancel_res.json()["status"] == "CANCELLED"
+
+    active_after = await client.get(
+        "/api/v1/trips/active",
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    assert active_after.status_code == 200
+    assert active_after.json() is None

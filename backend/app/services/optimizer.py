@@ -137,9 +137,16 @@ def solve_pdptw_bundle(
         return time_matrix[manager.IndexToNode(from_index)][manager.IndexToNode(to_index)]
 
     time_cb_idx = routing.RegisterTransitCallback(time_cb)
+    direct_minutes = _travel_minutes(dist_matrix[0][1])
+    # Ensure long highway corridors (e.g. Delhi-Nashik) retain enough slack for
+    # pickup/dropoff service times and realistic detour when UI deadline < direct drive time.
+    min_feasible_with_detour = direct_minutes + max(
+        120,
+        len(pool) * (SERVICE_TIME_MINUTES * 2 + 20),
+    )
     effective_deadline = max(
         deadline_minutes,
-        _travel_minutes(dist_matrix[0][1]) + 15,
+        min_feasible_with_detour,
     )
     routing.AddDimension(
         time_cb_idx,

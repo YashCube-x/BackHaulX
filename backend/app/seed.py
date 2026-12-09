@@ -8,14 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password, normalize_phone
 from app.db.base import (
-    Base,
     ConsignmentStatus,
     EscrowEventType,
     KycStatus,
     SettlementStatus,
     UserRole,
 )
-from app.db.session import AsyncSessionLocal, engine
+from app.db.session import AsyncSessionLocal
 from app.db.types import point_ewkt
 from app.models.logistics import Consignment
 from app.models.user import DriverProfile, User
@@ -116,10 +115,10 @@ async def _upsert_sample_consignment(
 
 
 async def seed_database() -> None:
-    """Seed SELLER, VERIFIED DRIVER, ADMIN, HUB_STAFF, and NH-19 corridor consignments idempotently."""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    """Seed SELLER, VERIFIED DRIVER, ADMIN, HUB_STAFF, and NH-19 corridor consignments idempotently.
 
+    Expects database schema to already exist via `alembic upgrade head`.
+    """
     async with AsyncSessionLocal() as db:
         seller = await _upsert_user(
             db,
