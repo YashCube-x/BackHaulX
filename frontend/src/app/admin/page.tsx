@@ -1,31 +1,44 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, memo, useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   ExternalLink,
+  IdCard,
   IndianRupee,
+  LayoutDashboard,
+  LogOut,
+  Map as MapIcon,
+  Package,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
   Truck,
   Unlock,
+  UserCog,
   UserPlus,
   XCircle,
 } from "lucide-react";
-import { Navbar } from "@/components/Navbar";
 import { RoleGate } from "@/components/auth/RoleGate";
-import { getAccessToken, isMockMode } from "@/lib/api";
+import { clearAuthSession, getAccessToken, getStoredUser, isMockMode, type AuthUser } from "@/lib/api";
 import type { AdminConsignmentItem, AdminTripFeature } from "./AdminMap";
 
 const AdminMap = dynamic(() => import("./AdminMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full items-center justify-center rounded-2xl bg-neutral-100 text-sm text-neutral-500">
+    <div className="flex h-full w-full items-center justify-center rounded-[5px] bg-neutral-100 text-sm text-neutral-500">
       Loading corridor map...
     </div>
   ),
+});
+
+type MapPanelProps = { trips: AdminTripFeature[]; consignments: AdminConsignmentItem[] };
+const NO_TRIPS: AdminTripFeature[] = [];
+const NO_LOADS: AdminConsignmentItem[] = [];
+const MapPanel = memo(function MapPanel({ trips, consignments }: MapPanelProps) {
+  return <AdminMap trips={trips} consignments={consignments} />;
 });
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -153,7 +166,20 @@ export default function AdminControlTowerPage() {
   );
 }
 
+const NAV = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "live-map", label: "Live Map", icon: MapIcon },
+  { id: "driver-kyc", label: "Driver KYC", icon: IdCard },
+  { id: "consignments", label: "Consignments", icon: Package },
+  { id: "staff", label: "Staff Accounts", icon: UserCog },
+] as const;
+
 function AdminControlTowerContent() {
+  const router = useRouter();
+  const [me, setMe] = useState<AuthUser | null>(null);
+  const [activeNav, setActiveNav] = useState<string>("overview");
+  const reduce = useReducedMotion();
+  const fade = reduce ? { duration: 0 } : { duration: 0.18, ease: [0.22, 1, 0.36, 1] as const };
   const [data, setData] = useState<ControlTowerData | null>(null);
   const [drivers, setDrivers] = useState<DriverQueueItem[]>([]);
   const [kycFilter, setKycFilter] = useState<"ALL" | "PENDING" | "VERIFIED" | "REJECTED">("ALL");
@@ -206,6 +232,38 @@ function AdminControlTowerContent() {
     };
   }, [loadAll]);
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
+    setMe(getStoredUser());
+  }, []);
+
+  // Highlight the sidebar item for the section currently in view.
+  useEffect(() => {
+    const els = NAV.map((n) => document.getElementById(n.id)).filter((e): e is HTMLElement => !!e);
+    if (els.length === 0) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (hit) setActiveNav(hit.target.id);
+      },
+      { rootMargin: "-20% 0px -65% 0px" }
+    );
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, [data]);
+
+  const goTo = (id: string) => {
+    setActiveNav(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handleLogout = () => {
+    clearAuthSession();
+    router.push("/login?as=staff");
+  };
+
+  const pendingKyc = drivers.filter((d) => d.kyc_status === "PENDING").length;
+
   const filteredDrivers = useMemo(() => {
     if (kycFilter === "ALL") return drivers;
     return drivers.filter((d) => d.kyc_status === kycFilter);
@@ -228,23 +286,22 @@ function AdminControlTowerContent() {
   const handleKycDecision = async (driverId: number, status: "VERIFIED" | "REJECTED") => {
     setError(null);
     setNotice(null);
-    setBusyKey(`kyc-${driverId}`);
+    const previous = drivers;
+    // Optimistic: flip the row now so the UI answers instantly; roll back if the API refuses.
+    setDrivers((prev) => prev.map((d) => (d.driver_id === driverId ? { ...d, kyc_status: status } : d)));
     if (isMockMode()) {
-      setDrivers((prev) =>
-        prev.map((d) => (d.driver_id === driverId ? { ...d, kyc_status: status } : d))
-      );
       setNotice(`Demo: Driver #${driverId} marked ${status}.`);
-      setBusyKey(null);
       return;
     }
+    setBusyKey(`kyc-${driverId}`);
     try {
       await adminFetch(`/api/v1/admin/drivers/${driverId}/kyc`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
       setNotice(`Driver #${driverId} KYC updated to ${status}.`);
-      await loadAll();
     } catch (err) {
+      setDrivers(previous);
       setError(err instanceof Error ? err.message : "Could not update KYC status.");
     } finally {
       setBusyKey(null);
@@ -350,70 +407,147 @@ function AdminControlTowerContent() {
 
   return (
       <div className="min-h-screen bg-[#FAFAF7] text-[#111111]">
-        <Navbar />
-        <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5C400] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#111111]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Module 10 • Ops Control Tower
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col bg-[#111111] text-white lg:flex">
+          <div className="flex items-center gap-2.5 px-5 py-5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-[5px] bg-[#F5C400]">
+              <Truck className="h-4.5 w-4.5 text-[#111111]" />
+            </span>
+            <span className="font-display text-lg font-bold tracking-tight">
+              BackHaul<span className="ml-0.5 rounded-[3px] bg-[#F5C400] px-1 text-[#111111]">X</span>
+            </span>
+          </div>
+          <nav className="mt-2 flex-1 space-y-1 px-3" aria-label="Admin sections">
+            {NAV.map((n) => {
+              const Icon = n.icon;
+              const on = activeNav === n.id;
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => goTo(n.id)}
+                  className={`relative flex w-full items-center gap-3 rounded-[5px] px-3 py-2.5 text-left text-sm font-semibold cursor-pointer ${
+                    on ? "bg-[#1E1E1E] text-[#F5C400]" : "text-neutral-300 hover:bg-[#1A1A1A] hover:text-white"
+                  }`}
+                >
+                  {on && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-[2px] bg-[#F5C400]" />}
+                  <Icon className="h-4 w-4" />
+                  <span className="flex-1">{n.label}</span>
+                  {n.id === "driver-kyc" && pendingKyc > 0 && (
+                    <span className="rounded-[5px] bg-[#F5C400] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
+                      {pendingKyc}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="border-t border-white/10 p-3">
+            <div className="rounded-[5px] bg-[#1A1A1A] p-3">
+              <p className="truncate text-sm font-semibold">{me?.name ?? "Admin"}</p>
+              <span className="mt-1 inline-block rounded-[5px] bg-[#F5C400] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
+                {me?.role ?? "ADMIN"}
               </span>
-              <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight">
-                Live Corridors, KYC Queue &amp; Overrides
-              </h1>
             </div>
             <button
               type="button"
-              onClick={() => void loadAll()}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-bold shadow-xs hover:bg-neutral-50 cursor-pointer disabled:opacity-60"
+              onClick={handleLogout}
+              className="mt-2 flex w-full items-center gap-2 rounded-[5px] px-3 py-2 text-sm font-semibold text-neutral-300 hover:bg-[#1A1A1A] hover:text-white cursor-pointer"
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh
+              <LogOut className="h-4 w-4" /> Logout
             </button>
           </div>
+        </aside>
 
+        <div className="lg:pl-60">
+          <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-[#FAFAF7]/95">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 items-center justify-center rounded-[5px] bg-[#F5C400] lg:hidden">
+                  <Truck className="h-4 w-4 text-[#111111]" />
+                </span>
+                <h1 className="font-display text-xl font-extrabold tracking-tight">
+                  {NAV.find((n) => n.id === activeNav)?.label ?? "Overview"}
+                </h1>
+                <span className="hidden text-xs font-semibold text-neutral-500 sm:inline">Ops Control Tower</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void loadAll()}
+                  disabled={loading}
+                  className="inline-flex items-center gap-2 rounded-[5px] border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-sm font-bold hover:bg-neutral-50 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                  Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  aria-label="Logout"
+                  className="inline-flex items-center rounded-[5px] border border-[#E2E8F0] bg-white p-2 hover:bg-neutral-50 cursor-pointer lg:hidden"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <nav className="flex gap-1 overflow-x-auto px-4 pb-2 lg:hidden" aria-label="Admin sections">
+              {NAV.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => goTo(n.id)}
+                  className={`shrink-0 rounded-[5px] px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                    activeNav === n.id ? "bg-[#111111] text-[#F5C400]" : "border border-[#E2E8F0] bg-white text-neutral-700"
+                  }`}
+                >
+                  {n.label}
+                </button>
+              ))}
+            </nav>
+          </header>
+
+        <main className="space-y-6 px-4 py-6 sm:px-6 lg:px-8">
           {error && (
-            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+            <div role="alert" className="rounded-[5px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
               {error}
             </div>
           )}
           {notice && (
-            <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+            <div role="status" className="rounded-[5px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
               {notice}
             </div>
           )}
 
           {data && (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div id="overview" className="grid scroll-mt-32 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
                 <p className="text-xs font-semibold uppercase text-neutral-500">Active Trips</p>
                 <p className="mt-2 flex items-center gap-2 text-2xl font-extrabold tabular-nums">
                   <Truck className="h-5 w-5 text-[#F5C400]" />
                   {data.metrics.active_trips}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+              <div className="rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
                 <p className="text-xs font-semibold uppercase text-neutral-500">Consignments</p>
                 <p className="mt-2 text-2xl font-extrabold tabular-nums">
                   {data.metrics.total_consignments}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+              <div className="rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
                 <p className="text-xs font-semibold uppercase text-neutral-500">Gross Billing</p>
                 <p className="mt-2 flex items-center gap-1 text-2xl font-extrabold tabular-nums">
                   <IndianRupee className="h-5 w-5" />
                   {data.metrics.total_gross_billing_inr.toLocaleString("en-IN")}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+              <div className="rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
                 <p className="text-xs font-semibold uppercase text-neutral-500">Shipper Savings</p>
                 <p className="mt-2 flex items-center gap-1 text-2xl font-extrabold text-emerald-700 tabular-nums">
                   <IndianRupee className="h-5 w-5" />
                   {data.metrics.total_shipper_savings_inr.toLocaleString("en-IN")}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+              <div className="rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
                 <p className="text-xs font-semibold uppercase text-neutral-500">Driver Net Profit</p>
                 <p className="mt-2 flex items-center gap-1 text-2xl font-extrabold tabular-nums">
                   <IndianRupee className="h-5 w-5 text-[#F5C400]" />
@@ -423,36 +557,40 @@ function AdminControlTowerContent() {
             </div>
           )}
 
-          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+          <section id="live-map" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-4 ">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold">15 km PostGIS Corridor Buffers &amp; Live Trucks</h2>
               <span className="text-xs text-neutral-500">
                 GeoJSON LineStrings + Buffer Polygons
               </span>
             </div>
-            <div className="h-[380px] w-full overflow-hidden rounded-2xl border border-[#E2E8F0]">
-              <AdminMap
-                trips={data?.trips ?? []}
-                consignments={data?.consignments ?? []}
-              />
+            <div className="h-[380px] w-full overflow-hidden rounded-[5px] border border-[#E2E8F0]">
+              <MapPanel trips={data?.trips ?? NO_TRIPS} consignments={data?.consignments ?? NO_LOADS} />
             </div>
           </section>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <section id="driver-kyc" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold">Driver KYC Approval Queue</h2>
-                <div className="flex gap-1 rounded-full border border-[#E2E8F0] bg-[#FAFAF7] p-1">
+                <div className="flex gap-1 rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] p-1">
                   {(["ALL", "PENDING", "VERIFIED", "REJECTED"] as const).map((tab) => (
                     <button
                       key={tab}
                       type="button"
                       onClick={() => setKycFilter(tab)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                        kycFilter === tab ? "bg-[#111111] text-[#F5C400]" : "text-neutral-600"
+                      className={`relative rounded-[5px] px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors duration-150 ${
+                        kycFilter === tab ? "text-[#F5C400]" : "text-neutral-600 hover:text-[#111111]"
                       }`}
                     >
-                      {tab}
+                      {kycFilter === tab && (
+                        <motion.span
+                          layoutId="kyc-tab-pill"
+                          className="absolute inset-0 rounded-[5px] bg-[#111111]"
+                          transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 36 }}
+                        />
+                      )}
+                      <span className="relative">{tab}</span>
                     </button>
                   ))}
                 </div>
@@ -460,70 +598,140 @@ function AdminControlTowerContent() {
               <div className="mt-4 space-y-3">
                 {loading && drivers.length === 0 ? (
                   <p className="text-sm text-neutral-500">Loading driver profiles...</p>
-                ) : filteredDrivers.length === 0 ? (
-                  <p className="text-sm text-neutral-500">No drivers match this filter.</p>
                 ) : (
-                  filteredDrivers.map((d) => (
-                    <div
-                      key={d.driver_id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] p-3.5"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold">
-                          {d.name}{" "}
-                          <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-bold">
-                            {d.kyc_status}
-                          </span>
-                        </p>
-                        <p className="text-xs text-neutral-600">
-                          {d.vehicle_reg ?? "No vehicle"} • DL: {d.license_no ?? "Not submitted"} •{" "}
-                          {d.capacity_kg ? `${d.capacity_kg} kg` : "—"}
-                        </p>
-                        {d.doc_url && (
-                          <a
-                            href={resolveDocHref(d.doc_url)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 underline"
-                          >
-                            View KYC document <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={busyKey === `kyc-${d.driver_id}`}
-                          onClick={() => void handleKycDecision(d.driver_id, "VERIFIED")}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {filteredDrivers.length === 0 ? (
+                      <motion.p
+                        key="empty"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={fade}
+                        className="text-sm text-neutral-500"
+                      >
+                        No drivers match this filter.
+                      </motion.p>
+                    ) : (
+                      filteredDrivers.map((d) => (
+                        <motion.div
+                          key={d.driver_id}
+                          layout={reduce ? false : "position"}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -6 }}
+                          transition={fade}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-[5px] border border-[#E2E8F0] p-3.5"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Verify
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyKey === `kyc-${d.driver_id}`}
-                          onClick={() => void handleKycDecision(d.driver_id, "REJECTED")}
-                          className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          Reject
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                          <div className="min-w-0 flex-1">
+                            <p className="font-bold">
+                              {d.name}{" "}
+                              <span
+                                className={`ml-2 rounded-[5px] px-2 py-0.5 text-[11px] font-bold transition-colors duration-200 ${
+                                  d.kyc_status === "VERIFIED"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : d.kyc_status === "REJECTED"
+                                      ? "bg-rose-100 text-rose-800"
+                                      : "bg-neutral-100"
+                                }`}
+                              >
+                                {d.kyc_status}
+                              </span>
+                            </p>
+                            <p className="text-xs text-neutral-600">
+                              {d.vehicle_reg ?? "No vehicle"} • DL: {d.license_no ?? "Not submitted"} •{" "}
+                              {d.capacity_kg ? `${d.capacity_kg} kg` : "—"}
+                            </p>
+                            {d.doc_url && (
+                              <a
+                                href={resolveDocHref(d.doc_url)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 underline"
+                              >
+                                View KYC document <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <AnimatePresence mode="wait" initial={false}>
+                              {d.kyc_status === "VERIFIED" ? (
+                                <motion.span
+                                  key="verified"
+                                  initial={{ opacity: 0, scale: 0.85 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  exit={{ opacity: 0, scale: 0.9 }}
+                                  transition={fade}
+                                  className="inline-flex items-center gap-1 rounded-[5px] border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Verified
+                                </motion.span>
+                              ) : (
+                                <motion.button
+                                  key="verify"
+                                  type="button"
+                                  initial={{ opacity: 0, scale: 0.9 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  exit={{ opacity: 0, scale: 0.9 }}
+                                  transition={fade}
+                                  whileTap={reduce ? undefined : { scale: 0.96 }}
+                                  disabled={busyKey === `kyc-${d.driver_id}`}
+                                  onClick={() => void handleKycDecision(d.driver_id, "VERIFIED")}
+                                  className="inline-flex items-center gap-1 rounded-[5px] bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Verify
+                                </motion.button>
+                              )}
+                            </AnimatePresence>
+                            <AnimatePresence mode="wait" initial={false}>
+                              {d.kyc_status === "REJECTED" ? (
+                                <motion.span
+                                  key="rejected"
+                                  initial={{ opacity: 0, scale: 0.85 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  exit={{ opacity: 0, scale: 0.9 }}
+                                  transition={fade}
+                                  className="inline-flex items-center gap-1 rounded-[5px] border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  Rejected
+                                </motion.span>
+                              ) : (
+                                <motion.button
+                                  key="reject"
+                                  type="button"
+                                  initial={{ opacity: 0, scale: 0.9 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  exit={{ opacity: 0, scale: 0.9 }}
+                                  transition={fade}
+                                  whileTap={reduce ? undefined : { scale: 0.96 }}
+                                  disabled={busyKey === `kyc-${d.driver_id}`}
+                                  onClick={() => void handleKycDecision(d.driver_id, "REJECTED")}
+                                  className="inline-flex items-center gap-1 rounded-[5px] border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  Reject
+                                </motion.button>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        </motion.div>
+                      ))
+                    )}
+                  </AnimatePresence>
                 )}
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <section id="consignments" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold">Consignment Monitoring &amp; Overrides</h2>
                 <select
                   aria-label="Filter consignments by status"
                   value={loadFilter}
                   onChange={(e) => setLoadFilter(e.target.value)}
-                  className="rounded-lg border border-[#E2E8F0] bg-[#FAFAF7] px-2.5 py-1 text-xs font-bold"
+                  className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-2.5 py-1 text-xs font-bold"
                 >
                   <option value="ALL">All statuses</option>
                   <option value="CREATED">CREATED</option>
@@ -546,7 +754,7 @@ function AdminControlTowerContent() {
                     return (
                       <div
                         key={c.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] p-3.5"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[5px] border border-[#E2E8F0] p-3.5"
                       >
                         <div className="min-w-0 flex-1">
                           <p className="font-bold">
@@ -568,7 +776,7 @@ function AdminControlTowerContent() {
                                     [c.id]: e.target.value,
                                   }))
                                 }
-                                className="rounded-lg border border-[#E2E8F0] bg-[#FAFAF7] px-2 py-1 text-xs font-semibold"
+                                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-2 py-1 text-xs font-semibold"
                               >
                                 <option value="">Release to CREATED</option>
                                 {activeTrips.map((t) => (
@@ -581,7 +789,7 @@ function AdminControlTowerContent() {
                                 type="button"
                                 disabled={busyKey === `reassign-${c.id}`}
                                 onClick={() => void handleReassignConsignment(c.id, selectedTrip)}
-                                className="inline-flex items-center gap-1 rounded-full border border-[#111111] px-3 py-1.5 text-xs font-bold hover:bg-[#F5C400] cursor-pointer disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-[5px] border border-[#111111] px-3 py-1.5 text-xs font-bold hover:bg-[#F5C400] cursor-pointer disabled:opacity-50"
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                                 Apply
@@ -593,7 +801,7 @@ function AdminControlTowerContent() {
                               type="button"
                               disabled={busyKey === `otp-${c.id}`}
                               onClick={() => void handleUnlockOtp(c.id)}
-                              className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 cursor-pointer disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-[5px] border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 cursor-pointer disabled:opacity-50"
                             >
                               <Unlock className="h-3.5 w-3.5" />
                               Unlock OTP ({c.otp_failed_attempts})
@@ -608,7 +816,7 @@ function AdminControlTowerContent() {
             </section>
           </div>
 
-          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <section id="staff" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
             <h2 className="flex items-center gap-2 text-lg font-bold">
               <UserPlus className="h-5 w-5 text-[#F5C400]" />
               Provision Staff &amp; Internal Accounts
@@ -623,7 +831,7 @@ function AdminControlTowerContent() {
                 value={staffName}
                 onChange={(e) => setStaffName(e.target.value)}
                 placeholder="Full name"
-                className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
+                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -631,7 +839,7 @@ function AdminControlTowerContent() {
                 value={staffPhone}
                 onChange={(e) => setStaffPhone(e.target.value)}
                 placeholder="Phone (+91 ...)"
-                className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
+                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
               />
               <input
                 type="email"
@@ -639,7 +847,7 @@ function AdminControlTowerContent() {
                 value={staffEmail}
                 onChange={(e) => setStaffEmail(e.target.value)}
                 placeholder="Email"
-                className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
+                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
               />
               <input
                 type="password"
@@ -648,7 +856,7 @@ function AdminControlTowerContent() {
                 value={staffPassword}
                 onChange={(e) => setStaffPassword(e.target.value)}
                 placeholder="Password (min 6)"
-                className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
+                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
               />
               <select
                 aria-label="Account role"
@@ -656,7 +864,7 @@ function AdminControlTowerContent() {
                 onChange={(e) =>
                   setStaffRole(e.target.value as "HUB_STAFF" | "ADMIN" | "CUSTOMER")
                 }
-                className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm font-semibold"
+                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm font-semibold"
               >
                 <option value="HUB_STAFF">HUB_STAFF</option>
                 <option value="ADMIN">ADMIN</option>
@@ -665,13 +873,14 @@ function AdminControlTowerContent() {
               <button
                 type="submit"
                 disabled={busyKey === "staff-create"}
-                className="rounded-xl bg-[#111111] px-4 py-2 text-sm font-bold text-[#F5C400] hover:opacity-90 cursor-pointer disabled:opacity-50"
+                className="rounded-[5px] bg-[#111111] px-4 py-2 text-sm font-bold text-[#F5C400] hover:opacity-90 cursor-pointer disabled:opacity-50"
               >
                 {busyKey === "staff-create" ? "Creating..." : "Create account"}
               </button>
             </form>
           </section>
         </main>
+        </div>
       </div>
   );
 }

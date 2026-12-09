@@ -2,7 +2,7 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { MapContainer, Marker, Polygon, Polyline, Popup, TileLayer } from "react-leaflet";
 
 export interface AdminTripFeature {
@@ -59,18 +59,30 @@ export default function AdminMap({
   trips: AdminTripFeature[];
   consignments: AdminConsignmentItem[];
 }) {
+  // Mount the Leaflet map only after the component is committed, and tear it down first on
+  // unmount. Fast Refresh / Strict Mode otherwise re-add layers to an already-destroyed map
+  // ("this.getPane() is undefined").
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only mount gate for Leaflet
+    setReady(true);
+    return () => setReady(false);
+  }, []);
+
   const firstTrip = trips[0];
   const center: [number, number] =
     firstTrip?.last_lat != null && firstTrip?.last_lon != null
       ? [firstTrip.last_lat, firstTrip.last_lon]
       : [26.85, 79.15];
 
+  if (!ready) return null;
+
   return (
     <MapContainer
       center={center}
       zoom={8}
       scrollWheelZoom
-      className="h-full w-full rounded-2xl"
+      className="h-full w-full rounded-[5px]"
       aria-label="BackHaulX multi-corridor control tower map"
     >
       <TileLayer

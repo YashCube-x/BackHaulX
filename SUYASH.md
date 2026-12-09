@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-09] — UI: /admin sidebar redesign, 5px corners, optimistic KYC (Module 10, issue #28)
+- What Changed: `frontend/src/app/admin/page.tsx` (sidebar layout, 5px corners, "Verified"/"Rejected" labels, motion animations, optimistic KYC decision, memoised map), `frontend/src/app/admin/AdminMap.tsx` (Leaflet mount gate fixes `getPane() is undefined`). Edited on Suyash's request although the folder is Suryansh's; see issue #28. No backend change.
+- Contract Impact: None
+- Action needed: Suryansh: review the optimistic `handleKycDecision` (no `loadAll()` after PATCH) and the sidebar structure; keep future admin edits based on this merge.
+
 ### [2026-12-09] — UI: remove Demo/Live mode toggle everywhere (Modules 5, 8)
 - What Changed: `frontend/src/components/Navbar.tsx` (desktop pill + mobile row removed), `frontend/src/app/driver/profile/PageClient.tsx` (Demo mode switch removed). No backend change. Mode is now set only by `NEXT_PUBLIC_USE_MOCK_API` (local `frontend/.env.local`, git-ignored); the offline auto-fallback in `lib/api.ts` is untouched.
 - Contract Impact: None
