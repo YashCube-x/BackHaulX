@@ -259,3 +259,102 @@ async def test_partial_accept_decline_and_concurrent_409_lock(
     )
     assert dec.status_code == 200
     assert dec.json() == {"trip_id": t2_id, "status": "DECLINED"}
+
+
+async def test_active_trip_and_idempotent_double_accept(
+    db_session: AsyncSession,
+    client: AsyncClient,
+    monkeypatch,
+) -> None:
+    from app.services import geo
+
+    async def _offline_route(waypoints, *, allow_network=True):
+        return await geo.fetch_osrm_route(waypoints, allow_network=False)
+
+    monkeypatch.setattr("app.api.v1.trips.fetch_osrm_route", _offline_route)
+
+    seller = User(
+        name="Active Trip Seller",
+        phone="+91 98111 33445",
+        phone_normalized="+919811133445",
+        email="active-seller@backhaulx.in",
+        password_hash=hash_password("Seller@2026"),
+        role=UserRole.SELLER,
+    )
+    db_session.add(seller)
+    await db_session.flush()
+    now = datetime.now(timezone.utc)
+    c1 = Consignment(
+        shipper_id=seller.id,
+        title="Leather Footwear Batch",
+        weight_kg=900,
+        pickup_name="Firozabad",
+        pickup_lat=27.1591,
+        pickup_lon=78.3957,
+        dropoff_name="Etawah",
+        dropoff_lat=26.7855,
+        dropoff_lon=79.0215,
+        pickup_geom=point_ewkt(78.3957, 27.1591),
+        dropoff_geom=point_ewkt(79.0215, 26.7855),
+        window_start=now,
+        window_end=now + timedelta(hours=8),
+        market_rate_inr=3600.0,
+        offered_rate=1800.0,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp="1111",
+        delivery_otp="2222",
+        settlement_status=SettlementStatus.PENDING,
+    )
+    db_session.add(c1)
+    await db_session.commit()
+
+    _, d_token = await _create_verified_driver(db_session, 9)
+
+    before = await client.get(
+        "/api/v1/trips/active",
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    assert before.status_code == 200
+    assert before.json() is None
+
+    match_res = await client.post(
+        "/api/v1/trips/match",
+        json={
+            "origin_name": "Agra",
+            "origin_lat": 27.1767,
+            "origin_lon": 78.0081,
+            "dest_name": "Kanpur",
+            "dest_lat": 26.4499,
+            "dest_lon": 80.3319,
+            "vehicle_capacity_kg": 7000,
+            "deadline_minutes": 600,
+            "buffer_meters": 15000,
+        },
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    assert match_res.status_code == 200
+    trip_id = match_res.json()["trip_id"]
+
+    first = await client.post(
+        f"/api/v1/trips/{trip_id}/accept",
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    second = await client.post(
+        f"/api/v1/trips/{trip_id}/accept",
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json() == first.json()
+
+    active = await client.get(
+        "/api/v1/trips/active",
+        headers={"Authorization": f"Bearer {d_token}"},
+    )
+    assert active.status_code == 200
+    data = active.json()
+    assert data["trip_id"] == trip_id
+    assert data["status"] == "ASSIGNED"
+    assert len(data["consignments"]) == 1
+    assert data["consignments"][0]["id"] == c1.id
+    assert data["consignments"][0]["status"] == "ASSIGNED"
