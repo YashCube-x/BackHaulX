@@ -63,6 +63,7 @@
 | `POST` | `/api/v1/trips/match` | Broadcast empty return trip & get bundle | Req: `{origin_name, origin_lat, origin_lon, dest_name, dest_lat, dest_lon, vehicle_capacity_kg, deadline_minutes, buffer_meters}` ➔ Res: `{trip_id, job_status, matched_consignments, route_steps, economics: {gross_billing, detour_cost, net_profit, advance_60_pct}}` |
 | `POST` | `/api/v1/trips/{trip_id}/accept` | Driver locks bundle (atomic) | Req (optional): `{consignment_ids?: number[]}` (partial pickup of the matched bundle; omit = whole bundle) ➔ Res: `200 {trip_id, status: "ASSIGNED", advance_amount, google_maps_url}` or `409 Conflict` |
 | `POST` | `/api/v1/trips/{trip_id}/decline` | Driver declines bundle | Res: `{trip_id, status: "DECLINED"}` |
+| `GET` | `/api/v1/trips/active` | Get driver's active trip (`ASSIGNED` / `IN_PROGRESS`) & assigned loads | Res: `null` or `{trip_id, status, origin_name, dest_name, advance_amount, google_maps_url, consignments}` |
 | `POST` | `/api/v1/trips/{trip_id}/location` | Stream driver GPS | Req: `{lat, lon, speed_kmh, heading}` ➔ Res: `{ok: true}` |
 | `POST` | `/api/v1/consignments/{id}/pickup-verify` | Verify Pickup OTP | Req: `{otp, lat, lon}` ➔ Res: `{status: "PICKED_UP"}` |
 | `POST` | `/api/v1/consignments/{id}/deliver-verify` | Verify Delivery OTP + e-PoD | Req: `{otp, pod_photo_url, lat, lon}` ➔ Res: `{status: "DELIVERED", settlement_status}` |

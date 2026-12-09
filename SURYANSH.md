@@ -18,6 +18,11 @@
 - Contract Impact: Implements additive `GET /api/v1/trips/active` from `suryansh/contract-active-trip` (merge contract PR first).
 - Action needed: Suyash: wire `GET /api/v1/trips/active` hydration into `DriverContext.tsx`, disable Accept while submitting in `driver/PageClient.tsx`, don't reset `ACCEPTED` on `409`, and show accepted loads on `/driver/trips`.
 
+### [2026-12-09] — Contract PR: GET /api/v1/trips/active for driver active-trip hydration
+- What Changed: `API_CONTRACTS.md` only (additive): `GET /api/v1/trips/active` returning `null` or `{trip_id, status, origin_name, dest_name, advance_amount, google_maps_url, consignments}`.
+- Contract Impact: Additive, backward compatible.
+- Action needed: Suryansh: implement `GET /api/v1/trips/active` after this PR merges. Suyash: disable Accept while submitting, avoid resetting `ACCEPTED` state on `409`, hydrate `DriverContext` from `GET /api/v1/trips/active` on mount/refresh, and show accepted loads on `/driver/trips`. Monika: add e2e verifying `/driver/trip` survives reload after accept.
+
 ### [2026-12-09] — Phase 3: Ops Control Tower Enhancements, `.env` `CORS_ORIGINS` Fix & Live Chromium E2E
 - **What Changed:**
   - `backend/app/core/config.py`: Added `NoDecode` on `cors_origins` so comma-separated `CORS_ORIGINS` in `backend/.env` parses cleanly without JSON decode errors (`25 passed` in `pytest`).
