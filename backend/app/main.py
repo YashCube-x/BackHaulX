@@ -2,10 +2,12 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
+from app.services.uploads import resolve_stored_file
 
 
 def create_app() -> FastAPI:
@@ -33,6 +35,10 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["Health"])
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/uploads/{prefix}/{filename}", tags=["Uploads"])
+    async def get_uploaded_file(prefix: str, filename: str) -> FileResponse:
+        return FileResponse(resolve_stored_file(prefix, filename))
 
     return app
 

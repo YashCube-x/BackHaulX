@@ -6,12 +6,19 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 1 (Auth, RBAC & Driver KYC) implemented on `suryansh/m1-auth-kyc`
-- **Next Up:** Section A2 File Uploads (`POST /api/v1/uploads`), then Module 2 & 4 Consignments (PostGIS).
+- **Active Phase:** Module 1 + Section A2 Uploads implemented on `suryansh/uploads`
+- **Next Up:** Consignments & PostGIS schema (Modules 2, 4).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-09] — Section A2: File Uploads (`POST /api/v1/uploads`)
+- **What Changed:** Added `backend/app/services/uploads.py`, `backend/app/api/v1/uploads.py`, `GET /uploads/{prefix}/{filename}` in `main.py`, `backend/.gitignore`, and `tests/test_uploads.py`. Validates 5 MB max size and magic bytes (JPEG/PNG/PDF only, ignoring spoofed extensions), saves with random UUID filenames, and returns `{url}`.
+- **Contract Impact:** Matches `API_CONTRACTS.md` Section A2 (`POST /api/v1/uploads`).
+- **Action needed:**
+  - **Suyash:** Wire `/driver/kyc` (`purpose: "KYC_DOC"`) and `/driver/trip` (`purpose: "POD_PHOTO"`) to `POST /api/v1/uploads` when `NEXT_PUBLIC_USE_MOCK_API=false`, then pass returned `url` as `doc_url` / `pod_photo_url`.
+  - **Monika:** Run `cd backend && pytest` to verify upload validation tests.
 
 ### [2026-12-09] — Module 1: Auth, RBAC, Driver KYC & Alembic Scaffold
 - **What Changed:** `backend/` FastAPI scaffold (`app/main.py`, `app/core/{config,errors,security}.py`, `app/db/{base,session}.py`, `app/models/user.py`, `app/schemas/{auth,kyc}.py`, `app/services/users.py`, `app/api/v1/{auth,drivers,admin,router}.py`, `app/seed.py`, `alembic/` migration `0001_m1_users_driver_profiles`, `tests/`). Public register restricted to `SELLER`/`DRIVER`; `POST /api/v1/admin/users` added for `ADMIN`/`HUB_STAFF`/`CUSTOMER`; `require_roles(...)` & `require_verified_driver` enforced; `{error_code, message, details}` envelope + CORS (`localhost:3000`, `3100`).

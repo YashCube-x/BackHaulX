@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
     refresh_token_expire_days: int = 7
+    upload_dir: str = "./uploads"
+    max_upload_bytes: int = 5 * 1024 * 1024
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://localhost:3100",
