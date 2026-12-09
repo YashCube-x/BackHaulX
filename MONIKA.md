@@ -19,6 +19,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).
+- Contract Impact: Additive auth endpoints; `GET /uploads/...` requires Bearer auth or signed URL (returned by `/admin/drivers` & `/payments/consignments/{id}/invoice`).
+- Action needed: Monika: use signed `pod_photo_url` returned by `/payments/consignments/{id}/invoice` in Module 11 Invoice UI, and cover `/auth/me` live KYC sync in E2E.
+
 ### [2026-12-09] — Contract PR: GET /api/v1/trips/active for driver active-trip hydration
 - What Changed: `API_CONTRACTS.md` only (additive): `GET /api/v1/trips/active` returning `null` or `{trip_id, status, origin_name, dest_name, advance_amount, google_maps_url, consignments}`.
 - Contract Impact: Additive, backward compatible.

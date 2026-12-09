@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).
+- Contract Impact: Additive auth endpoints (`GET /auth/me` matches `api.getMe()` from PR #33); `GET /uploads/...` requires Bearer auth or signed URL.
+- Action needed: Suyash: optional `/auth/refresh` & `/auth/logout` wiring; delete `isMockMode()` shim after `suryansh/fix-long-corridor-matching` merges. Monika: include `/auth/me` KYC sync in E2E.
+
 ### [2026-12-10] — Fix #31 (no mock/demo data) and #32 (auto-sync) (Modules 5, 6, 8, 9)
 - What Changed: `frontend/src/lib/api.ts` (all mock handlers, `setMockMode`, localStorage mock flags, auto-mock-on-TypeError removed; network failures now throw `NETWORK_ERROR`; stale `backhaulx_mock_*` keys cleared; new `api.getMe()` + `submitDriverKyc` updates the stored user); `lib/driverMock.ts` deleted; `lib/useSessionUser.ts` (`useKycSync`, 5 s poll while tab visible and not VERIFIED, plus focus/visibility); `components/driver/{DriverContext,useGpsTelemetry}.tsx` (no simulated drive, empty `booked`, re-sync `/trips/active` on focus); `components/track/useLiveTrack.ts`; `app/driver/{trip,earnings}/PageClient.tsx`; `components/LandingTruck.tsx` (inline static showcase); `components/ShipperPortalClient.tsx` (quiet 8 s poll + focus refresh); `app/(site)/{login,track/[id]}/page.tsx`.
 - Contract Impact: `api.getMe()` calls `GET /api/v1/auth/me` as described in issue #32. It is not in API_CONTRACTS.md and the backend returns 404 today; the client treats 404/405/401 as "not available" and stops polling, so nothing breaks until Suryansh ships it.

@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads`
+- What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`); updated all 3 logs.
+- Contract Impact: Additive auth endpoints (`GET /auth/me` matches Suyash's `api.getMe()` in PR #33); `GET /uploads/...` now requires Bearer auth or signed URL (returned by `/admin/drivers` & `/invoice`).
+- Action needed: Suryansh: merge this contract PR first, then merge `suryansh/fix-long-corridor-matching`. Suyash: optional `POST /auth/refresh` / `POST /auth/logout` adoption; delete temporary `isMockMode()` shim after backend PR merges. Monika: include `/auth/me` KYC sync in E2E.
+
 ### [2026-12-09] — Module 3: GET /api/v1/trips/active & Idempotent Same-Driver Accept
 - What Changed: `backend/app/api/v1/trips.py`, `backend/app/schemas/trip.py`, `backend/tests/test_m3_ortools_locking.py` (added `GET /api/v1/trips/active` returning active `ASSIGNED`/`IN_PROGRESS` trip + loads or `null`; made `POST /api/v1/trips/{trip_id}/accept` idempotent when the same driver re-submits an already-assigned trip).
 - Contract Impact: Implements additive `GET /api/v1/trips/active` from `suryansh/contract-active-trip` (merge contract PR first).
