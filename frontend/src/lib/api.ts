@@ -227,6 +227,17 @@ export interface TripAcceptResponse {
   google_maps_url: string;
 }
 
+/** GET /api/v1/trips/active (API_CONTRACTS.md 3C): the driver's open trip, or null. */
+export interface ActiveTripResponse {
+  trip_id: number;
+  status: "ASSIGNED" | "IN_PROGRESS";
+  origin_name: string;
+  dest_name: string;
+  advance_amount: number;
+  google_maps_url: string;
+  consignments: ConsignmentSummary[];
+}
+
 export interface TripDeclineResponse {
   trip_id: number;
   status: "DECLINED";
@@ -749,6 +760,11 @@ export const api = {
         };
       }
     );
+  },
+
+  /** Resolves to null when the driver has no open trip. Demo mode keeps state in memory, so null. */
+  async getActiveTrip(): Promise<ActiveTripResponse | null> {
+    return request<ActiveTripResponse | null>("/api/v1/trips/active", { method: "GET" }, () => null);
   },
 
   /** Pass `consignmentIds` to accept only part of the bundle (3C); omit to accept all. */

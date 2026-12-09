@@ -6,10 +6,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import {
+  ActiveTripResponse,
   ApiError,
   ConsignmentStatus,
   ConsignmentSummary,
@@ -45,6 +47,10 @@ interface DriverState {
   advanceAmount: number | null;
   online: boolean;
   error: string | null;
+  /** true while an accept request is in flight (disable the Accept button) */
+  confirming: boolean;
+  /** true until the first check for an already-accepted trip has finished */
+  hydrating: boolean;
   /** consignments the driver confirmed (subset of `matched`) */
   acceptedIds: number[];
   progress: Record<number, ConsignmentStatus>;
@@ -91,6 +97,10 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   const [advanceAmount, setAdvanceAmount] = useState<number | null>(null);
   const [online, setOnline] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [hydrating, setHydrating] = useState(!isMockMode());
+  const inFlight = useRef(false);
+  const phaseRef = useRef<TripPhase>("IDLE");
   const [acceptedIds, setAcceptedIds] = useState<number[]>([]);
   const [progress, setProgress] = useState<Record<number, ConsignmentStatus>>({});
   const [settlement, setSettlement] = useState<Record<number, string>>({});
@@ -101,6 +111,41 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isMockMode()) queueMicrotask(() => setGpsMode("LIVE"));
   }, []);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  /** Load the server's open trip into state (reload, direct visit, other device, or a duplicate Accept). */
+  const adoptActive = useCallback((a: ActiveTripResponse) => {
+    const ids = a.consignments.map((c) => c.id);
+    setTripId(a.trip_id);
+    setMatched(a.consignments);
+    setSelectedIds(ids);
+    setAcceptedIds(ids);
+    setProgress(Object.fromEntries(a.consignments.map((c) => [c.id, c.status])));
+    setMapsUrl(a.google_maps_url);
+    setAdvanceAmount(a.advance_amount);
+    setEconomics(null);
+    setPhase("ACCEPTED");
+  }, []);
+
+  // Hydrate from GET /trips/active once per mount (live mode only).
+  useEffect(() => {
+    if (isMockMode()) return;
+    let alive = true;
+    api
+      .getActiveTrip()
+      .then((a) => {
+        // Never overwrite a trip the driver is already working with in this session.
+        if (alive && a && phaseRef.current === "IDLE") adoptActive(a);
+      })
+      .catch(() => undefined)
+      .finally(() => alive && setHydrating(false));
+    return () => {
+      alive = false;
+    };
+  }, [adoptActive]);
 
   // Once every accepted load is delivered the trip is closed server-side (location posts would 400).
   const tripDone = acceptedIds.length > 0 && acceptedIds.every((id) => progress[id] === "DELIVERED");
@@ -137,12 +182,14 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const confirm = useCallback(async () => {
-    if (tripId == null) return;
+    if (tripId == null || inFlight.current || phaseRef.current === "ACCEPTED") return;
     setError(null);
     if (selectedIds.length === 0) {
       setError("Select at least one load, or decline the bundle.");
       return;
     }
+    inFlight.current = true;
+    setConfirming(true);
     // Send ids only for a partial pick (3C); omitting them accepts the whole bundle.
     const partial = selectedIds.length < matched.length;
     try {
@@ -154,13 +201,22 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       setPhase("ACCEPTED");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        setError("This bundle was just accepted by another driver.");
-        setPhase("IDLE");
+        // Either another driver won, or our own earlier tap already went through: ask the server.
+        const active = await api.getActiveTrip().catch(() => null);
+        if (active && active.trip_id === tripId) {
+          adoptActive(active);
+        } else if ((phaseRef.current as TripPhase) !== "ACCEPTED") {
+          setError("This bundle was just accepted by another driver.");
+          setPhase("IDLE");
+        }
       } else {
         setError(e instanceof ApiError ? e.message : "Could not accept the trip.");
       }
+    } finally {
+      inFlight.current = false;
+      setConfirming(false);
     }
-  }, [tripId, matched.length, selectedIds]);
+  }, [tripId, matched.length, selectedIds, adoptActive]);
 
   const decline = useCallback(async () => {
     if (tripId == null) return;
@@ -233,6 +289,8 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       advanceAmount,
       online,
       error,
+      confirming,
+      hydrating,
       acceptedIds,
       progress,
       settlement,
@@ -256,7 +314,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     }),
     [
       phase, tripId, matched, economics, selectedIds, lastForm, mapsUrl,
-      advanceAmount, online, error, toggleSelected, broadcast, confirm, decline, refresh,
+      advanceAmount, online, error, confirming, hydrating, toggleSelected, broadcast, confirm, decline, refresh,
       acceptedIds, progress, settlement, sharing, gpsMode, gps.fix, gps.lastSentAt,
       gps.sentCount, gps.error, gps.pinTo, verifyPickup, verifyDelivery,
     ]
