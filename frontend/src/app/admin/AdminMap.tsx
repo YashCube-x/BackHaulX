@@ -2,6 +2,7 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import { Fragment } from "react";
 import { MapContainer, Marker, Polygon, Polyline, Popup, TileLayer } from "react-leaflet";
 
 export interface AdminTripFeature {
@@ -85,7 +86,7 @@ export default function AdminMap({
           ([lon, lat]) => [lat, lon] as [number, number]
         );
         return (
-          <div key={trip.trip_id}>
+          <Fragment key={trip.trip_id}>
             {polyLatLng.length > 2 && (
               <Polygon
                 positions={polyLatLng}
@@ -114,7 +115,7 @@ export default function AdminMap({
                 </Popup>
               </Marker>
             )}
-          </div>
+          </Fragment>
         );
       })}
 

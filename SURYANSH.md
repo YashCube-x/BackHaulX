@@ -6,12 +6,22 @@
 ---
 
 ## Current Status
-- **Active Phase:** Phase 2 Live PostGIS + Redis Integration & Verification complete on `suryansh/live-postgis-lock-fix` (PR #16 already merged to `main`)
-- **Next Up:** Suyash to wire `POST /api/v1/uploads`, `trip_id` on `/track/[id]`, partial `consignment_ids`, and `NEXT_PUBLIC_USE_MOCK_API=false` in his frontend files; Monika to add `infra/docker-compose.yml`, `/hub`, `/invoice`, and `e2e/` Playwright suite.
+- **Active Phase:** Phase 3 Live Browser Verification & Control Tower Completion on `suryansh/live-postgis-lock-fix` (`0` page/console errors in Chromium E2E)
+- **Next Up:** Suyash to fix live-mode `saveAuthSession` in `frontend/src/lib/api.ts` + wire uploads/`trip_id`/`consignment_ids`; Monika to add `infra/docker-compose.yml`, `/hub`, `/invoice`, and `e2e/`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-09] — Phase 3: Ops Control Tower Enhancements, `.env` `CORS_ORIGINS` Fix & Live Chromium E2E
+- **What Changed:**
+  - `backend/app/core/config.py`: Added `NoDecode` on `cors_origins` so comma-separated `CORS_ORIGINS` in `backend/.env` parses cleanly without JSON decode errors (`25 passed` in `pytest`).
+  - `frontend/src/app/admin/page.tsx`, `frontend/src/app/admin/AdminMap.tsx`: Enhanced Module 10 Ops Control Tower with KYC status filter tabs (`ALL`/`PENDING`/`VERIFIED`/`REJECTED`), KYC document links, consignment status filter, multi-trip reassignment selector, staff account provisioning (`POST /api/v1/admin/users`), and `AdminControlTowerContent` inside `RoleGate` so unauthenticated visits never emit `401` fetches (`eslint` + `npm run build` passed).
+  - Verified live Chromium Playwright E2E against `127.0.0.1:3000` + `127.0.0.1:8000` + PostGIS + Redis (`0` page errors, `0` console errors).
+- **Contract Impact:** None.
+- **Action needed:**
+  - **Suyash:** Critical live-mode bug found during Chromium testing in `frontend/src/lib/api.ts`: `api.login()` and `api.register()` only call `saveAuthSession(...)` inside `mockHandler`, so live mode (`NEXT_PUBLIC_USE_MOCK_API=false`) never persists JWT/user to `localStorage` and `RoleGate` redirects back to `/login`. Also wire `POST /api/v1/uploads` in `driver/kyc/page.tsx` + `driver/trip/page.tsx` (removing the 501/error blocks), pass `consignment_ids` in `api.acceptTrip` + `DriverContext.tsx`, add `trip_id` to `ConsignmentTrackResponse` + `track/[id]/page.tsx`, replace `DEMO_STOPS` with API coordinates, and wire `driver/earnings/page.tsx` to `/api/v1/payments/ledger`.
+  - **Monika:** Add `infra/docker-compose.yml`, `.github/workflows/`, `/hub`, `/invoice` (consuming `GET /api/v1/payments/consignments/{id}/invoice`), and `e2e/` Playwright suite.
 
 ### [2026-12-09] — Phase 2: Live PostGIS + Redis Verification & Concurrent `FOR UPDATE` Fix
 - **What Changed:**
