@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Fix #31 (no mock/demo data) and #32 (auto-sync) (Modules 5, 6, 8, 9)
+- What Changed: `frontend/src/lib/api.ts` (all mock handlers, `setMockMode`, localStorage mock flags, auto-mock-on-TypeError removed; network failures now throw `NETWORK_ERROR`; stale `backhaulx_mock_*` keys cleared; new `api.getMe()` + `submitDriverKyc` updates the stored user); `lib/driverMock.ts` deleted; `lib/useSessionUser.ts` (`useKycSync`, 5 s poll while tab visible and not VERIFIED, plus focus/visibility); `components/driver/{DriverContext,useGpsTelemetry}.tsx` (no simulated drive, empty `booked`, re-sync `/trips/active` on focus); `components/track/useLiveTrack.ts`; `app/driver/{trip,earnings}/PageClient.tsx`; `components/LandingTruck.tsx` (inline static showcase); `components/ShipperPortalClient.tsx` (quiet 8 s poll + focus refresh); `app/(site)/{login,track/[id]}/page.tsx`.
+- Contract Impact: `api.getMe()` calls `GET /api/v1/auth/me` as described in issue #32. It is not in API_CONTRACTS.md and the backend returns 404 today; the client treats 404/405/401 as "not available" and stops polling, so nothing breaks until Suryansh ships it.
+- Action needed: Suryansh: (1) merge the `/auth/me` contract PR + backend (shape `{id,name,phone,email,role,kyc_status}`); (2) `frontend/src/app/admin/page.tsx` still imports `isMockMode` and has `DEMO_*` branches: `api.ts` keeps a temporary `isMockMode()` shim that always returns false so admin compiles; remove the demo code there and then delete the shim. Monika: e2e that a driver KYC approval shows without logout, and shipper status changes appear without refresh.
+
 ### [2026-12-10] — UI: shipper "My loads" route + 5px corners, landing services card (Modules 5, 6)
 - What Changed: `frontend/src/components/ShipperPortalClient.tsx` (pickup/drop route row with distance on every load card, 5px corners, flat panel), `frontend/src/components/StatusBadge.tsx` (5px), `frontend/src/app/(site)/page.tsx` (removed "Air transportation" card, added "Part-load pooling"). No backend change.
 - Contract Impact: None (reads existing `pickup_name`/`dropoff_name` + coords from `GET /api/v1/consignments/my`; demo titles fall back to "(A -> B)")

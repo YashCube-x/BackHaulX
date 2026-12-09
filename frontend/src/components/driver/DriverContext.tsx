@@ -17,13 +17,11 @@ import {
   ConsignmentSummary,
   TripEconomics,
   api,
-  isMockMode,
 } from "@/lib/api";
 import { CITY_HUBS } from "@/lib/corridors";
-import { BOOKED_PLACEMENTS } from "@/lib/driverMock";
-import { DEFAULT_TRUCK } from "@/lib/loadPlanner";
-import { GpsFix, GpsMode, useGpsTelemetry } from "./useGpsTelemetry";
-import type { LatLon } from "@/lib/geo";
+import { DEFAULT_TRUCK, type Placement } from "@/lib/loadPlanner";
+import { GpsFix, useGpsTelemetry } from "./useGpsTelemetry";
+import { useKycSync } from "@/lib/useSessionUser";
 
 export type TripPhase = "IDLE" | "MATCHING" | "OFFERED" | "ACCEPTED" | "DECLINED";
 
@@ -36,7 +34,8 @@ export interface BroadcastForm {
 
 interface DriverState {
   truck: typeof DEFAULT_TRUCK;
-  booked: typeof BOOKED_PLACEMENTS;
+  /** Cargo already on the truck. The API does not expose this yet, so it starts empty. */
+  booked: Placement[];
   phase: TripPhase;
   tripId: number | null;
   matched: ConsignmentSummary[];
@@ -56,14 +55,11 @@ interface DriverState {
   progress: Record<number, ConsignmentStatus>;
   settlement: Record<number, string>;
   streaming: boolean;
-  gpsMode: GpsMode;
   fix: GpsFix | null;
   lastSentAt: number | null;
   sentCount: number;
   gpsError: string | null;
   setStreaming: (v: boolean) => void;
-  setGpsMode: (m: GpsMode) => void;
-  pinTo: (p: LatLon | null) => void;
   verifyPickup: (consignmentId: number, otp: string) => Promise<void>;
   verifyDelivery: (consignmentId: number, otp: string, podPhotoUrl: string) => Promise<void>;
   setOnline: (v: boolean) => void;
@@ -73,6 +69,8 @@ interface DriverState {
   decline: () => Promise<void>;
   refresh: () => Promise<void>;
 }
+
+const NO_BOOKED: Placement[] = [];
 
 const Ctx = createContext<DriverState | null>(null);
 
@@ -87,6 +85,7 @@ function hub(name: string) {
 }
 
 export function DriverProvider({ children }: { children: ReactNode }) {
+  useKycSync();
   const [phase, setPhase] = useState<TripPhase>("IDLE");
   const [tripId, setTripId] = useState<number | null>(null);
   const [matched, setMatched] = useState<ConsignmentSummary[]>([]);
@@ -98,19 +97,13 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   const [online, setOnline] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [hydrating, setHydrating] = useState(!isMockMode());
+  const [hydrating, setHydrating] = useState(true);
   const inFlight = useRef(false);
   const phaseRef = useRef<TripPhase>("IDLE");
   const [acceptedIds, setAcceptedIds] = useState<number[]>([]);
   const [progress, setProgress] = useState<Record<number, ConsignmentStatus>>({});
   const [settlement, setSettlement] = useState<Record<number, string>>({});
   const [streaming, setStreaming] = useState(false);
-  const [gpsMode, setGpsMode] = useState<GpsMode>("SIMULATED");
-
-  // Real drivers default to their phone GPS; demo mode keeps the simulated drive.
-  useEffect(() => {
-    if (!isMockMode()) queueMicrotask(() => setGpsMode("LIVE"));
-  }, []);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -130,14 +123,36 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     setPhase("ACCEPTED");
   }, []);
 
-  // Hydrate from GET /trips/active once per mount (live mode only).
+  /** Ask the server for the open trip and mirror it. `quiet` re-syncs never flash a loading state. */
+  const syncActive = useCallback(async () => {
+    if (inFlight.current) return;
+    try {
+      const a = await api.getActiveTrip();
+      if (inFlight.current) return;
+      if (a) {
+        adoptActive(a);
+      } else if (phaseRef.current === "ACCEPTED") {
+        // Admin released / reassigned the trip: nothing is open on the server any more.
+        setPhase("IDLE");
+        setTripId(null);
+        setMatched([]);
+        setAcceptedIds([]);
+        setProgress({});
+        setSelectedIds([]);
+        setMapsUrl(null);
+        setAdvanceAmount(null);
+      }
+    } catch {
+      /* keep what we have; the next tick retries */
+    }
+  }, [adoptActive]);
+
+  // First load: hydrate from GET /trips/active (never overwrite a trip the driver just accepted).
   useEffect(() => {
-    if (isMockMode()) return;
     let alive = true;
     api
       .getActiveTrip()
       .then((a) => {
-        // Never overwrite a trip the driver is already working with in this session.
         if (alive && a && phaseRef.current === "IDLE") adoptActive(a);
       })
       .catch(() => undefined)
@@ -147,10 +162,23 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     };
   }, [adoptActive]);
 
+  // Re-sync when the driver comes back to the tab (admin may have reassigned or released the trip).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void syncActive();
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [syncActive]);
+
   // Once every accepted load is delivered the trip is closed server-side (location posts would 400).
   const tripDone = acceptedIds.length > 0 && acceptedIds.every((id) => progress[id] === "DELIVERED");
   const sharing = streaming && !tripDone;
-  const gps = useGpsTelemetry(tripId, sharing && phase === "ACCEPTED", gpsMode);
+  const gps = useGpsTelemetry(tripId, sharing && phase === "ACCEPTED");
 
   const broadcast = useCallback(async (form: BroadcastForm) => {
     setError(null);
@@ -278,7 +306,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   const value = useMemo<DriverState>(
     () => ({
       truck: DEFAULT_TRUCK,
-      booked: BOOKED_PLACEMENTS,
+      booked: NO_BOOKED,
       phase,
       tripId,
       matched,
@@ -295,14 +323,11 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       progress,
       settlement,
       streaming: sharing,
-      gpsMode,
       fix: gps.fix,
       lastSentAt: gps.lastSentAt,
       sentCount: gps.sentCount,
       gpsError: gps.error,
       setStreaming,
-      setGpsMode,
-      pinTo: gps.pinTo,
       verifyPickup,
       verifyDelivery,
       setOnline,
@@ -315,8 +340,8 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     [
       phase, tripId, matched, economics, selectedIds, lastForm, mapsUrl,
       advanceAmount, online, error, confirming, hydrating, toggleSelected, broadcast, confirm, decline, refresh,
-      acceptedIds, progress, settlement, sharing, gpsMode, gps.fix, gps.lastSentAt,
-      gps.sentCount, gps.error, gps.pinTo, verifyPickup, verifyDelivery,
+      acceptedIds, progress, settlement, sharing, gps.fix, gps.lastSentAt,
+      gps.sentCount, gps.error, verifyPickup, verifyDelivery,
     ]
   );
 

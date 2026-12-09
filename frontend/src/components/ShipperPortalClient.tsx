@@ -42,7 +42,7 @@ function splitPlace(raw: string | undefined): { city: string; detail: string } |
   return { city: raw.trim(), detail: "" };
 }
 
-/** Pickup / drop for a load. Real API gives pickup_name + dropoff_name; demo titles end in "(A -> B)". */
+/** Pickup / drop for a load. The API gives pickup_name + dropoff_name; otherwise fall back to a trailing "(A -> B)" in the title. */
 function routeOf(item: ConsignmentSummary) {
   let from = item.pickup_name;
   let to = item.dropoff_name;
@@ -173,6 +173,27 @@ export function ShipperPortalClient() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load
     void fetchBookings();
   }, [fetchBookings]);
+
+  // Keep statuses fresh without a manual refresh: poll quietly while the tab is visible, and
+  // refresh once more when the shipper returns to it. No loading flash, no list reset on errors.
+  useEffect(() => {
+    const quiet = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        setConsignments(await api.getMyConsignments());
+      } catch {
+        /* keep the last good list */
+      }
+    };
+    const id = window.setInterval(() => void quiet(), 8000);
+    document.addEventListener("visibilitychange", quiet);
+    window.addEventListener("focus", quiet);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", quiet);
+      window.removeEventListener("focus", quiet);
+    };
+  }, []);
 
   useEffect(() => {
     if (weightKg <= 0) return;

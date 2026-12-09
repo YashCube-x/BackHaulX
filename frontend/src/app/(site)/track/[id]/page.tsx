@@ -21,7 +21,6 @@ const LINK: Record<LinkState, { text: string; cls: string }> = {
   connecting: { text: "Connecting", cls: "bg-neutral-200 text-neutral-700" },
   live: { text: "Live", cls: "bg-[#16A34A] text-white" },
   polling: { text: "Updating every 10s", cls: "bg-[#F5C400] text-[#111111]" },
-  demo: { text: "Demo drive", cls: "bg-[#111111] text-[#F5C400]" },
   ended: { text: "Trip ended", cls: "bg-neutral-200 text-neutral-700" },
   error: { text: "Offline", cls: "bg-[#DC2626] text-white" },
 };

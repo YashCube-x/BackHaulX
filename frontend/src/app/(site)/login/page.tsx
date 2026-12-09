@@ -39,7 +39,7 @@ function LoginForm() {
     if (!id.trim() || !pw.trim()) return setError("Enter your phone or email and password.");
     setLoading(true);
     try {
-      const res = await api.login({ phone_or_email: id.trim(), password: pw }, staff ? "ADMIN" : copy.role);
+      const res = await api.login({ phone_or_email: id.trim(), password: pw });
       const actual = portalOf(res.user.role);
       if (!staff && actual !== portal) {
         // Wrong door: tell them where this account belongs instead of signing them into the wrong app.

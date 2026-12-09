@@ -143,7 +143,7 @@ export interface ConsignmentSummary {
   pickup_otp: string;
   delivery_otp: string;
   assigned_trip_id: number | null;
-  // Stop details (API_CONTRACTS.md 3B). Optional: demo data does not carry them.
+  // Stop details (API_CONTRACTS.md 3B). Optional in the type; the API fills them for /consignments/my.
   pickup_name?: string;
   pickup_lat?: number;
   pickup_lon?: number;
@@ -292,26 +292,21 @@ const API_BASE_URL =
 const TOKEN_KEY = "backhaulx_access_token";
 const REFRESH_KEY = "backhaulx_refresh_token";
 const USER_KEY = "backhaulx_user";
-const MOCK_MODE_KEY = "backhaulx_mock_mode";
-const MOCK_CONSIGNMENTS_KEY = "backhaulx_mock_consignments";
 
+/**
+ * Demo mode is gone: the app always talks to the real API.
+ * Temporary shim so `app/admin/page.tsx` (Suryansh's cleanup, issue #31) still compiles; delete it
+ * once that file no longer imports it.
+ */
 export function isMockMode(): boolean {
-  if (typeof window === "undefined") {
-    return process.env.NEXT_PUBLIC_USE_MOCK_API !== "false";
-  }
-  const stored = window.localStorage.getItem(MOCK_MODE_KEY);
-  if (stored !== null) {
-    return stored === "true";
-  }
-  // Demo / Mock API Mode is ON by default for instant offline testing
-  return process.env.NEXT_PUBLIC_USE_MOCK_API !== "false";
+  return false;
 }
 
-export function setMockMode(enabled: boolean): void {
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(MOCK_MODE_KEY, String(enabled));
-    window.dispatchEvent(new CustomEvent("backhaulx:mock-change", { detail: enabled }));
-  }
+/** Drop flags left in the browser by the old Demo/Live toggle so nobody stays stuck on stale mock state. */
+function clearLegacyMockKeys(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem("backhaulx_mock_mode");
+  window.localStorage.removeItem("backhaulx_mock_consignments");
 }
 
 export function getAccessToken(): string | null {
@@ -352,116 +347,16 @@ export function clearAuthSession(): void {
   window.dispatchEvent(new CustomEvent("backhaulx:auth-change", { detail: null }));
 }
 
-// --- Offline Mock Data & Calculations ---
-
-function haversineKm(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function generateOtp(): string {
-  return String(Math.floor(1000 + Math.random() * 9000));
-}
-
-const INITIAL_MOCK_CONSIGNMENTS: ConsignmentSummary[] = [
-  {
-    id: 108,
-    title: "Leather Footwear Cartons (Agra -> Kanpur)",
-    status: "IN_TRANSIT",
-    weight_kg: 1200,
-    offered_rate: 3150,
-    pickup_otp: "4821",
-    delivery_otp: "7394",
-    assigned_trip_id: 42,
-  },
-  {
-    id: 109,
-    title: "Brass Hardware Pallets (Aligarh -> Kanpur)",
-    status: "ASSIGNED",
-    weight_kg: 850,
-    offered_rate: 2480,
-    pickup_otp: "6190",
-    delivery_otp: "2048",
-    assigned_trip_id: 42,
-  },
-  {
-    id: 112,
-    title: "Auto Spare Parts (Agra -> Etawah)",
-    status: "CORRIDOR_MATCHED",
-    weight_kg: 620,
-    offered_rate: 1690,
-    pickup_otp: "3517",
-    delivery_otp: "8842",
-    assigned_trip_id: null,
-  },
-  {
-    id: 104,
-    title: "Packaging Rolls (Firozabad -> Kanpur)",
-    status: "DELIVERED",
-    weight_kg: 1500,
-    offered_rate: 3420,
-    pickup_otp: "9012",
-    delivery_otp: "5531",
-    assigned_trip_id: 39,
-  },
-];
-
-function loadMockConsignments(): ConsignmentSummary[] {
-  if (typeof window === "undefined") return INITIAL_MOCK_CONSIGNMENTS;
-  const raw = window.localStorage.getItem(MOCK_CONSIGNMENTS_KEY);
-  if (!raw) {
-    window.localStorage.setItem(
-      MOCK_CONSIGNMENTS_KEY,
-      JSON.stringify(INITIAL_MOCK_CONSIGNMENTS)
-    );
-    return INITIAL_MOCK_CONSIGNMENTS;
-  }
-  try {
-    return JSON.parse(raw) as ConsignmentSummary[];
-  } catch {
-    return INITIAL_MOCK_CONSIGNMENTS;
-  }
-}
-
-function saveMockConsignments(list: ConsignmentSummary[]): void {
+/** Write the user to storage only when something changed, so listeners are not woken for nothing. */
+function syncStoredUser(next: AuthUser): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(MOCK_CONSIGNMENTS_KEY, JSON.stringify(list));
+  const cur = getStoredUser();
+  if (cur && JSON.stringify(cur) === JSON.stringify(next)) return;
+  window.localStorage.setItem(USER_KEY, JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent("backhaulx:auth-change", { detail: next }));
 }
 
-function computeMockQuote(req: QuoteRequest): QuoteResponse {
-  const straightKm = haversineKm(
-    req.origin_lat,
-    req.origin_lon,
-    req.dest_lat,
-    req.dest_lon
-  );
-  const highwayKm = Math.max(40, straightKm * 1.18);
-  const weightTons = Math.max(0.25, req.weight_kg / 1000);
-  // Dedicated FTL/outstation market rate vs marginal detour pooled rate
-  const market_rate_inr = Math.round(highwayKm * 28 + weightTons * 1100);
-  const pooled_rate_inr = Math.round(highwayKm * 10.5 + weightTons * 650);
-  const savings_pct = Math.max(
-    18,
-    Math.min(
-      68,
-      Math.round(((market_rate_inr - pooled_rate_inr) / market_rate_inr) * 100)
-    )
-  );
-  return { market_rate_inr, pooled_rate_inr, savings_pct };
-}
-
-// --- Core Fetch Wrapper with Optional Offline Mock Fallback ---
+// --- Core Fetch Wrapper ---
 
 async function toApiError(res: Response): Promise<ApiError> {
   let errPayload: ApiErrorPayload = {
@@ -479,14 +374,12 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, errPayload);
 }
 
-async function request<T>(
-  path: string,
-  options: RequestInit = {},
-  mockHandler?: () => T
-): Promise<T> {
-  if (isMockMode() && mockHandler) {
-    await new Promise((r) => setTimeout(r, 220));
-    return mockHandler();
+let legacyCleaned = false;
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (!legacyCleaned) {
+    legacyCleaned = true;
+    clearLegacyMockKeys();
   }
 
   const token = getAccessToken();
@@ -498,27 +391,18 @@ async function request<T>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
+  let res: Response;
   try {
-    const res = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
-      headers,
+    res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  } catch {
+    // Real network failure: show it, never substitute fake data.
+    throw new ApiError(0, {
+      error_code: "NETWORK_ERROR",
+      message: "Could not reach the server. Check your connection and try again.",
     });
-
-    if (!res.ok) throw await toApiError(res);
-
-    return (await res.json()) as T;
-  } catch (err) {
-    // Auto-fallback to mock data when backend is unreachable in offline dev
-    if (
-      err instanceof TypeError &&
-      mockHandler &&
-      process.env.NEXT_PUBLIC_DISABLE_AUTO_MOCK !== "true"
-    ) {
-      setMockMode(true);
-      return mockHandler();
-    }
-    throw err;
   }
+  if (!res.ok) throw await toApiError(res);
+  return (await res.json()) as T;
 }
 
 // --- Public API Methods ---
@@ -526,306 +410,145 @@ async function request<T>(
 export const api = {
   // Auth
   async register(body: RegisterRequest): Promise<RegisterResponse> {
-    const res = await request<RegisterResponse>(
-      "/api/v1/auth/register",
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-      () => {
-        const userId = Math.floor(100 + Math.random() * 900);
-        const token = `mock_jwt_${userId}_${body.role}`;
-        saveAuthSession(token, {
-          id: userId,
-          name: body.name,
-          phone: body.phone,
-          email: body.email,
-          role: body.role,
-        });
-        return {
-          user_id: userId,
-          role: body.role,
-          access_token: token,
-        };
-      }
-    );
-    // Live mode: the mock handler did not run, so store the session here.
-    if (getAccessToken() !== res.access_token) {
-      saveAuthSession(res.access_token, {
-        id: res.user_id,
-        name: body.name,
-        phone: body.phone,
-        email: body.email,
-        role: res.role,
-      });
-    }
+    const res = await request<RegisterResponse>("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    saveAuthSession(res.access_token, {
+      id: res.user_id,
+      name: body.name,
+      phone: body.phone,
+      email: body.email,
+      role: res.role,
+    });
     return res;
   },
 
-  /** `mockRole` is used only in demo mode; the live API decides the role itself. */
-  async login(body: LoginRequest, mockRole: UserRole = "SELLER"): Promise<LoginResponse> {
-    const res = await request<LoginResponse>(
-      "/api/v1/auth/login",
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-      () => {
-        const user: AuthUser = {
-          id: 12,
-          name: mockRole === "DRIVER"
-            ? "Rajesh Kumar"
-            : mockRole === "ADMIN" || mockRole === "HUB_STAFF"
-            ? "Ops Staff"
-            : body.phone_or_email.includes("@")
-            ? body.phone_or_email.split("@")[0]
-            : "Agra Footwear MSME",
-          email: body.phone_or_email.includes("@")
-            ? body.phone_or_email
-            : "dispatch@agrafootwear.in",
-          phone: body.phone_or_email.includes("@")
-            ? "+91 9876543210"
-            : body.phone_or_email,
-          role: mockRole,
-          kyc_status: mockRole === "DRIVER" ? "VERIFIED" : undefined,
-        };
-        const res: LoginResponse = {
-          access_token: `mock_jwt_${mockRole.toLowerCase()}_12`,
-          refresh_token: `mock_refresh_${mockRole.toLowerCase()}_12`,
-          user,
-        };
-        saveAuthSession(res.access_token, res.user, res.refresh_token);
-        return res;
-      }
-    );
-    // Live mode: persist the JWT and user so RoleGate and reloads keep working.
-    if (getAccessToken() !== res.access_token) {
-      saveAuthSession(res.access_token, res.user, res.refresh_token);
-    }
+  async login(body: LoginRequest): Promise<LoginResponse> {
+    const res = await request<LoginResponse>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    saveAuthSession(res.access_token, res.user, res.refresh_token);
     return res;
+  },
+
+  /**
+   * GET /api/v1/auth/me: the signed-in user with a fresh kyc_status. Keeps `backhaulx_user` in sync
+   * (and emits `backhaulx:auth-change`) when anything changed. Returns null if the endpoint is not
+   * deployed yet (404/405) or the session is gone, so callers can simply stop polling.
+   */
+  async getMe(): Promise<AuthUser | null> {
+    let me: AuthUser;
+    try {
+      me = await request<AuthUser>("/api/v1/auth/me", { method: "GET" });
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 401)) return null;
+      throw e;
+    }
+    syncStoredUser(me);
+    return me;
   },
 
   /** POST /api/v1/uploads (A2). Returns the url to send as doc_url / pod_photo_url. */
   async uploadFile(file: File, purpose: UploadPurpose): Promise<UploadResponse> {
-    if (isMockMode()) {
-      await new Promise((r) => setTimeout(r, 220));
-      return { url: URL.createObjectURL(file) };
-    }
     const form = new FormData();
     form.append("purpose", purpose);
     form.append("file", file);
     const token = getAccessToken();
-    const res = await fetch(`${API_BASE_URL}/api/v1/uploads`, {
-      method: "POST",
-      // No Content-Type: the browser sets the multipart boundary itself.
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form,
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE_URL}/api/v1/uploads`, {
+        method: "POST",
+        // No Content-Type: the browser sets the multipart boundary itself.
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: form,
+      });
+    } catch {
+      throw new ApiError(0, {
+        error_code: "NETWORK_ERROR",
+        message: "Could not reach the server. Check your connection and try again.",
+      });
+    }
     if (!res.ok) throw await toApiError(res);
     return (await res.json()) as UploadResponse;
   },
 
   async submitDriverKyc(body: DriverKycRequest): Promise<DriverKycResponse> {
-    return request<DriverKycResponse>(
-      "/api/v1/drivers/kyc",
-      { method: "POST", body: JSON.stringify(body) },
-      () => ({ kyc_status: "PENDING" })
-    );
+    const res = await request<DriverKycResponse>("/api/v1/drivers/kyc", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    const u = getStoredUser();
+    if (u && u.kyc_status !== res.kyc_status) syncStoredUser({ ...u, kyc_status: res.kyc_status });
+    return res;
   },
 
   // Consignments & Quotes
   async getQuote(body: QuoteRequest): Promise<QuoteResponse> {
-    return request<QuoteResponse>(
-      "/api/v1/consignments/quote",
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-      () => computeMockQuote(body)
-    );
+    return request<QuoteResponse>("/api/v1/consignments/quote", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
-  async createConsignment(
-    body: CreateConsignmentRequest
-  ): Promise<CreateConsignmentResponse> {
-    return request<CreateConsignmentResponse>(
-      "/api/v1/consignments",
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-      () => {
-        const existing = loadMockConsignments();
-        const nextId =
-          existing.reduce((max, item) => Math.max(max, item.id), 100) + 1;
-        const pickup_otp = generateOtp();
-        const delivery_otp = generateOtp();
-        const quote = computeMockQuote({
-          origin_lat: body.pickup_lat,
-          origin_lon: body.pickup_lon,
-          dest_lat: body.dropoff_lat,
-          dest_lon: body.dropoff_lon,
-          weight_kg: body.weight_kg,
-        });
-
-        const newSummary: ConsignmentSummary = {
-          id: nextId,
-          title: body.title,
-          status: "CREATED",
-          weight_kg: body.weight_kg,
-          offered_rate: quote.pooled_rate_inr,
-          pickup_otp,
-          delivery_otp,
-          assigned_trip_id: null,
-        };
-        saveMockConsignments([newSummary, ...existing]);
-
-        return {
-          id: nextId,
-          status: "CREATED",
-          pickup_otp,
-          delivery_otp,
-        };
-      }
-    );
+  async createConsignment(body: CreateConsignmentRequest): Promise<CreateConsignmentResponse> {
+    return request<CreateConsignmentResponse>("/api/v1/consignments", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
   async getMyConsignments(): Promise<ConsignmentSummary[]> {
-    return request<ConsignmentSummary[]>(
-      "/api/v1/consignments/my",
-      { method: "GET" },
-      () => loadMockConsignments()
-    );
+    return request<ConsignmentSummary[]>("/api/v1/consignments/my", { method: "GET" });
   },
 
   async trackConsignment(id: number): Promise<ConsignmentTrackResponse> {
-    return request<ConsignmentTrackResponse>(
-      `/api/v1/consignments/${id}/track`,
-      { method: "GET" },
-      () => ({
-        id,
-        status: "IN_TRANSIT",
-        driver_name: "Rajesh Yadav",
-        vehicle_reg: "UP-80-BT-4912",
-        eta_minutes: 115,
-        last_lat: 26.7854,
-        last_lon: 79.0215,
-        route_polyline: null,
-      })
-    );
+    return request<ConsignmentTrackResponse>(`/api/v1/consignments/${id}/track`, { method: "GET" });
   },
 
   // Driver endpoints (typed here for shared usage)
   async matchTrip(body: TripMatchRequest): Promise<TripMatchResponse> {
-    return request<TripMatchResponse>(
-      "/api/v1/trips/match",
-      {
-        method: "POST",
-        body: JSON.stringify(body),
-      },
-      () => {
-        const offer = (
-          id: number,
-          title: string,
-          weight_kg: number,
-          offered_rate: number
-        ): ConsignmentSummary => ({
-          id,
-          title,
-          status: "CORRIDOR_MATCHED",
-          weight_kg,
-          offered_rate,
-          pickup_otp: "",
-          delivery_otp: "",
-          assigned_trip_id: 4201,
-        });
-        const matched = [
-          offer(901, "Hardware pallets · Agra → Etawah", 850, 2100),
-          offer(902, "Glassware cartons · Firozabad → Kanpur", 500, 1450),
-          offer(903, "Textile bales · Agra → Kanpur", 1100, 2800),
-        ];
-        const gross = matched.reduce((s, c) => s + c.offered_rate, 0);
-        const detour = 650;
-        return {
-          trip_id: 4201,
-          job_status: "COMPLETED",
-          matched_consignments: matched,
-          route_steps: [],
-          economics: {
-            gross_billing: gross,
-            detour_cost: detour,
-            net_profit: gross - detour,
-            advance_60_pct: Math.round(gross * 0.6),
-          },
-        };
-      }
-    );
+    return request<TripMatchResponse>("/api/v1/trips/match", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
-  /** Resolves to null when the driver has no open trip. Demo mode keeps state in memory, so null. */
+  /** GET /api/v1/trips/active (3C). Resolves to null when the driver has no open trip. */
   async getActiveTrip(): Promise<ActiveTripResponse | null> {
-    return request<ActiveTripResponse | null>("/api/v1/trips/active", { method: "GET" }, () => null);
+    return request<ActiveTripResponse | null>("/api/v1/trips/active", { method: "GET" });
   },
 
   /** Pass `consignmentIds` to accept only part of the bundle (3C); omit to accept all. */
   async acceptTrip(tripId: number, consignmentIds?: number[]): Promise<TripAcceptResponse> {
-    return request<TripAcceptResponse>(
-      `/api/v1/trips/${tripId}/accept`,
-      {
-        method: "POST",
-        ...(consignmentIds ? { body: JSON.stringify({ consignment_ids: consignmentIds }) } : {}),
-      },
-      () => ({
-        trip_id: tripId,
-        status: "ASSIGNED" as const,
-        advance_amount: 3270,
-        google_maps_url:
-          "https://www.google.com/maps/dir/?api=1&origin=Agra&destination=Kanpur",
-      })
-    );
+    return request<TripAcceptResponse>(`/api/v1/trips/${tripId}/accept`, {
+      method: "POST",
+      ...(consignmentIds ? { body: JSON.stringify({ consignment_ids: consignmentIds }) } : {}),
+    });
   },
 
   /** GET /api/v1/payments/ledger: the signed-in user's escrow/payout entries. */
   async getLedger(): Promise<LedgerEntry[]> {
-    return request<LedgerEntry[]>("/api/v1/payments/ledger", { method: "GET" }, () => []);
+    return request<LedgerEntry[]>("/api/v1/payments/ledger", { method: "GET" });
   },
 
   async declineTrip(tripId: number): Promise<TripDeclineResponse> {
-    return request<TripDeclineResponse>(
-      `/api/v1/trips/${tripId}/decline`,
-      { method: "POST" },
-      () => ({ trip_id: tripId, status: "DECLINED" as const })
-    );
+    return request<TripDeclineResponse>(`/api/v1/trips/${tripId}/decline`, { method: "POST" });
   },
 
-  async sendTripLocation(
-    tripId: number,
-    body: TripLocationRequest
-  ): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>(
-      `/api/v1/trips/${tripId}/location`,
-      { method: "POST", body: JSON.stringify(body) },
-      () => ({ ok: true })
-    );
+  async sendTripLocation(tripId: number, body: TripLocationRequest): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/v1/trips/${tripId}/location`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
-  async verifyPickup(
-    consignmentId: number,
-    body: PickupVerifyRequest
-  ): Promise<{ status: ConsignmentStatus }> {
-    return request<{ status: ConsignmentStatus }>(
-      `/api/v1/consignments/${consignmentId}/pickup-verify`,
-      { method: "POST", body: JSON.stringify(body) },
-      () => {
-        if (body.otp !== "1234") {
-          throw new ApiError(403, {
-            error_code: "OTP_INVALID",
-            message: "Wrong pickup OTP. Ask the sender for the 4-digit code.",
-          });
-        }
-        return { status: "PICKED_UP" as const };
-      }
-    );
+  async verifyPickup(consignmentId: number, body: PickupVerifyRequest): Promise<{ status: ConsignmentStatus }> {
+    return request<{ status: ConsignmentStatus }>(`/api/v1/consignments/${consignmentId}/pickup-verify`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
   async verifyDelivery(
@@ -834,16 +557,7 @@ export const api = {
   ): Promise<{ status: ConsignmentStatus; settlement_status: string }> {
     return request<{ status: ConsignmentStatus; settlement_status: string }>(
       `/api/v1/consignments/${consignmentId}/deliver-verify`,
-      { method: "POST", body: JSON.stringify(body) },
-      () => {
-        if (body.otp !== "5678") {
-          throw new ApiError(403, {
-            error_code: "OTP_INVALID",
-            message: "Wrong delivery OTP. Ask the receiver for the 4-digit code.",
-          });
-        }
-        return { status: "DELIVERED" as const, settlement_status: "PENDING" };
-      }
+      { method: "POST", body: JSON.stringify(body) }
     );
   },
 };

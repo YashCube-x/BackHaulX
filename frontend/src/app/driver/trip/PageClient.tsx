@@ -5,11 +5,10 @@ import { CountUp } from "@/components/motion/primitives";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { CheckCircle2, Copy, Crosshair, MapPin, Navigation, PackageCheck, Radio, Truck } from "lucide-react";
+import { CheckCircle2, Copy, MapPin, Navigation, PackageCheck, Radio, Truck } from "lucide-react";
 import { useDriver } from "@/components/driver/DriverContext";
 import { OtpSheet } from "@/components/driver/OtpSheet";
-import { ApiError, ConsignmentSummary, api, isMockMode } from "@/lib/api";
-import { DEMO_DELIVERY_OTP, DEMO_PICKUP_OTP, DEMO_STOPS } from "@/lib/driverMock";
+import { ApiError, ConsignmentSummary, api } from "@/lib/api";
 import { formatDistance, haversineM } from "@/lib/geo";
 import { formatInr } from "@/lib/loadPlanner";
 
@@ -21,7 +20,6 @@ export default function ActiveTripPage() {
   const d = useDriver();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [copied, setCopied] = useState<number | null>(null);
-  const demo = isMockMode();
 
   const loads = useMemo(() => d.matched.filter((c) => d.acceptedIds.includes(c.id)), [d.matched, d.acceptedIds]);
   const delivered = loads.filter((c) => d.progress[c.id] === "DELIVERED").length;
@@ -44,7 +42,7 @@ export default function ActiveTripPage() {
     );
   }
 
-  // Real pickup/drop come from the consignment (3B); demo data falls back to DEMO_STOPS.
+  // Pickup/drop come from the consignment (3B); without coordinates no distance is shown.
   const stop = (c: ConsignmentSummary) => {
     if (c.pickup_lat != null && c.pickup_lon != null && c.dropoff_lat != null && c.dropoff_lon != null) {
       return {
@@ -52,7 +50,7 @@ export default function ActiveTripPage() {
         drop: { name: c.dropoff_name ?? "Drop", lat: c.dropoff_lat, lon: c.dropoff_lon },
       };
     }
-    return DEMO_STOPS[c.id];
+    return null;
   };
   const distanceTo = (p?: { lat: number; lon: number }) =>
     d.fix && p ? haversineM({ lat: d.fix.lat, lon: d.fix.lon }, p) : null;
@@ -127,22 +125,6 @@ export default function ActiveTripPage() {
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Location source">
-          {(["SIMULATED", "LIVE"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={d.gpsMode === m}
-              onClick={() => d.setGpsMode(m)}
-              className={`min-h-11 rounded-lg border px-2 text-xs font-bold ${
-                d.gpsMode === m ? "border-[#111111] bg-[#111111] text-[#F5C400]" : "border-[#111111]/20"
-              }`}
-            >
-              {m === "SIMULATED" ? "Simulated drive" : "Phone GPS"}
-            </button>
-          ))}
-        </div>
         {d.fix && (
           <p className="num mt-2 text-xs text-neutral-600">
             {d.fix.lat.toFixed(4)}, {d.fix.lon.toFixed(4)} · {Math.round(d.fix.speedKmh)} km/h
@@ -212,11 +194,6 @@ export default function ActiveTripPage() {
                       )}
                     </p>
                   </div>
-                  {d.gpsMode === "SIMULATED" && d.streaming && (
-                    <button type="button" onClick={() => d.pinTo(target)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-[#111111]/30 px-2 text-[11px] font-bold">
-                      <Crosshair className="h-3.5 w-3.5" /> Park here
-                    </button>
-                  )}
                 </div>
               )}
 
@@ -272,7 +249,6 @@ export default function ActiveTripPage() {
         open
         title="Verify pickup"
         subtitle={active ? `Ask the sender for the OTP · ${active.title}` : ""}
-        hint={demo ? `Demo OTP: ${DEMO_PICKUP_OTP}` : undefined}
         submitLabel="Confirm pickup"
         onSubmit={async (otp) => {
           if (active) await submitPickup(active.id, otp);
@@ -286,7 +262,6 @@ export default function ActiveTripPage() {
         open
         title="Confirm delivery"
         subtitle={active ? `Ask the receiver for the OTP · ${active.title}` : ""}
-        hint={demo ? `Demo OTP: ${DEMO_DELIVERY_OTP}` : undefined}
         requirePhoto
         submitLabel="Confirm delivery"
         onSubmit={async (otp, photo) => {
