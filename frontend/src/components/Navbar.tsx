@@ -30,6 +30,9 @@ export function Navbar() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Keep the signed-out header on the auth screens so users can switch accounts.
+  const authPage = pathname === "/login" || pathname === "/register";
+  const showUser = user && !authPage;
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
@@ -90,7 +93,7 @@ export function Navbar() {
         </div>
 
         <div className="hidden items-center gap-2.5 md:flex">
-          {user ? (
+          {showUser ? (
             <>
               <Link
                 href={homeFor(user.role)}
@@ -142,18 +145,17 @@ export function Navbar() {
       {mobileOpen && (
         <div className="border-t border-[#E2E8F0] bg-white px-4 py-3 md:hidden">
           <div className="flex flex-col gap-2">
-            {user ? (
+            {SITE_LINKS.map((l) => (
+              <Link key={l.href} href={l.href} onClick={() => setMobileOpen(false)} className={navLinkClass(l.href)}>
+                {l.label}
+              </Link>
+            ))}
+            {showUser && user && (
               <Link href={homeFor(user.role)} onClick={() => setMobileOpen(false)} className={navLinkClass(homeFor(user.role))}>
                 Open my dashboard
               </Link>
-            ) : (
-              SITE_LINKS.map((l) => (
-                <Link key={l.href} href={l.href} onClick={() => setMobileOpen(false)} className={navLinkClass(l.href)}>
-                  {l.label}
-                </Link>
-              ))
             )}
-            {user ? (
+            {showUser && user ? (
               <button
                 type="button"
                 onClick={handleLogout}
