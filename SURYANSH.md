@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Celery workers & Redis Beat background scheduling (`SURYANSH-01` / `#57`) on `suryansh/m3-m4-celery-workers`
-- **Next Up:** Merge into `main`, then Razorpay sandbox (`#59`) and Notifications (`#61`).
+- **Active Phase:** Module 12 outbound WhatsApp / SMS notification abstraction (`SURYANSH-05` / `#61`) on `suryansh/m12-notification-service`
+- **Next Up:** Peer review & merge after contract PR #92.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 12: Outbound WhatsApp / SMS Notification Service & Audit Log (Refs #61)
+- What Changed: `backend/app/core/config.py` (`notification_provider=test|console|twilio|meta`, `notification_live_enabled=False` guard, rate limit), `backend/app/models/{logistics,__init__}.py` + `backend/alembic/versions/0006_notification_logs.py` (`NotificationLog`), `backend/app/services/notifications.py` (approved template compliance, consent check, hourly rate limit, retry + failure logging, offline HTTP `MockTransport` hook), `backend/app/api/v1/{consignments,admin}.py` (booking tracking-link dispatch in test/configured mode, `GET /api/v1/admin/notifications`), `backend/tests/test_notifications.py`.
+- Contract Impact: Implements `GET /api/v1/admin/notifications` from Section 3E (`PR #92`); real outbound SMS/WhatsApp disabled by default.
+- Action needed: Monika: cover `/admin/notifications` and notification suppression/logging in CI/E2E after merge.
 
 ### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
 - What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs

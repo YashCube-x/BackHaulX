@@ -50,6 +50,7 @@ from app.schemas.consignment import (
     QuoteResponse,
 )
 from app.services.escrow import record_escrow_event
+from app.services.notifications import dispatch_notification
 from app.services.geo import encode_polyline, fetch_osrm_route, haversine_m
 from app.services.pricing import compute_consignment_quote
 from app.services.realtime import realtime_hub
@@ -187,6 +188,17 @@ async def create_consignment(
         user_id=current_user.id,
         idempotency_key=f"escrow-lock:consignment:{consignment.id}",
         metadata={"title": consignment.title},
+    )
+    await dispatch_notification(
+        db,
+        consignment_id=consignment.id,
+        recipient=current_user.phone_normalized or current_user.phone,
+        channel="WHATSAPP",
+        template="BOOKING_TRACKING_LINK",
+        variables={
+            "tracking_code": consignment.tracking_code,
+            "track_url": f"/track/{consignment.tracking_code}",
+        },
     )
     await db.commit()
     await db.refresh(consignment)

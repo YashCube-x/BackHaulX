@@ -28,6 +28,7 @@ from app.models.logistics import (
     AuditLog,
     Consignment,
     DisputeClaim,
+    NotificationLog,
     PodRecord,
     ReturnTrip,
     TripAssignment,
@@ -727,3 +728,33 @@ async def admin_worker_health(
 ) -> dict[str, Any]:
     """Return Celery worker, registered tasks, and Beat schedule snapshot."""
     return get_worker_health()
+
+
+@router.get("/notifications")
+async def admin_list_notifications(
+    limit: int = 100,
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """Return outbound WhatsApp/SMS notification delivery & failure audit log."""
+    safe_limit = max(1, min(limit, 500))
+    res = await db.execute(
+        select(NotificationLog)
+        .order_by(NotificationLog.created_at.desc(), NotificationLog.id.desc())
+        .limit(safe_limit)
+    )
+    return [
+        {
+            "id": n.id,
+            "consignment_id": n.consignment_id,
+            "channel": n.channel,
+            "template": n.template,
+            "recipient": n.recipient,
+            "status": n.status,
+            "attempts": n.attempts,
+            "provider": n.provider,
+            "error_message": n.error_message,
+            "created_at": n.created_at.isoformat(),
+        }
+        for n in res.scalars().all()
+    ]
