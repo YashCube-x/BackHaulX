@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 3 active-trip hydration & idempotent accept on `suryansh/m3-active-trip-backend`
-- **Next Up:** Merge `suryansh/contract-active-trip` first, then `suryansh/m3-active-trip-backend`, then Suyash updates Driver PWA (`DriverContext` + Accept guard).
+- **Active Phase:** Module 4 `EXPIRED` consignment lifecycle & expiration sweep on `suryansh/m4-expired-lifecycle` (Refs #58)
+- **Next Up:** Peer review & merge after contract enum PR if needed; wire scheduled sweep into Celery worker (`SURYANSH-01`).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 4: `EXPIRED` Consignment Lifecycle & Sweep (Refs #58)
+- What Changed: `backend/app/db/base.py` (`ConsignmentStatus.EXPIRED`), `backend/app/services/state_machine.py` (allow `CREATED`/`CORRIDOR_MATCHED` -> `EXPIRED`, terminal `EXPIRED`), `backend/app/services/expiration.py` (`expire_stale_consignments` with idempotent `REFUND` ledger entries), `backend/app/services/geo.py` (exclude `window_end <= now`), `backend/app/api/v1/{admin,hub}.py` (`POST /api/v1/admin/consignments/expire-stale`, guard reassign/hub scan on `EXPIRED`), `backend/tests/test_expired_lifecycle.py`.
+- Contract Impact: Adds `EXPIRED` enum value to `ConsignmentStatus` (already documented in `PRD.md` §5; update `API_CONTRACTS.md` enum list in contract PR).
+- Action needed: Suyash: display `EXPIRED` badge cleanly in `/shipper` if present (falls back gracefully). Monika: cover expired-load handling in E2E after merge.
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads`
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`); updated all 3 logs.

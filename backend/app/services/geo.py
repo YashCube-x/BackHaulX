@@ -1,6 +1,7 @@
 """Geospatial utilities: OSRM routing, Google precision-5 polyline, PostGIS ST_Buffer/ST_Contains pruning."""
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import math
 from typing import Sequence
 
@@ -238,6 +239,7 @@ def build_postgis_corridor_sql() -> str:
         WHERE status IN ('CREATED', 'CORRIDOR_MATCHED')
           AND assigned_trip_id IS NULL
           AND weight_kg <= :vehicle_capacity_kg
+          AND window_end > NOW()
           AND ST_Contains(
                 ST_Buffer(ST_GeomFromText(:route_wkt, 4326)::geography, :buffer_meters)::geometry,
                 pickup_geom
@@ -291,9 +293,17 @@ async def prune_corridor_consignments(
         )
         .order_by(Consignment.id.asc())
     )
+    now = datetime.now(timezone.utc)
     candidates = list(res.scalars().all())
     matched: list[Consignment] = []
     for item in candidates:
+        win_end = (
+            item.window_end.replace(tzinfo=timezone.utc)
+            if item.window_end.tzinfo is None
+            else item.window_end
+        )
+        if win_end <= now:
+            continue
         p_dist = point_to_polyline_distance_m(item.pickup_lat, item.pickup_lon, route_points)
         d_dist = point_to_polyline_distance_m(item.dropoff_lat, item.dropoff_lon, route_points)
         if p_dist <= buffer_meters and d_dist <= buffer_meters:

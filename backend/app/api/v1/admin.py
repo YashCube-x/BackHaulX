@@ -17,6 +17,7 @@ from app.models.logistics import Consignment, ReturnTrip, TripAssignment
 from app.models.user import DriverProfile, User
 from app.schemas.auth import AdminCreateUserRequest, AuthUserSchema
 from app.schemas.kyc import AdminDriverKycPatchRequest, AdminDriverKycPatchResponse
+from app.services.expiration import expire_stale_consignments
 from app.services.geo import decode_polyline
 from app.services.realtime import realtime_hub
 from app.services.users import create_user_account
@@ -259,11 +260,16 @@ async def admin_reassign_consignment(
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
-    if consignment.status in {ConsignmentStatus.DELIVERED, ConsignmentStatus.SETTLED}:
+    if consignment.status in {
+        ConsignmentStatus.DELIVERED,
+        ConsignmentStatus.SETTLED,
+        ConsignmentStatus.CANCELLED,
+        ConsignmentStatus.EXPIRED,
+    }:
         raise AppError(
             400,
             "INVALID_STATE_TRANSITION",
-            "Delivered or settled consignments cannot be reassigned.",
+            "Delivered, settled, cancelled, or expired consignments cannot be reassigned.",
         )
 
     await db.execute(
@@ -314,3 +320,13 @@ async def admin_reset_otp_lock(
     consignment.otp_failed_attempts = 0
     await db.commit()
     return {"consignment_id": consignment.id, "otp_failed_attempts": 0}
+
+
+@router.post("/consignments/expire-stale")
+async def admin_expire_stale_consignments(
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Expire overdue unassigned consignments and issue idempotent escrow refunds."""
+    expired_ids = await expire_stale_consignments(db)
+    return {"expired_count": len(expired_ids), "expired_ids": expired_ids}

@@ -38,6 +38,7 @@ class ConsignmentStatus(StrEnum):
     DELIVERED = "DELIVERED"
     SETTLED = "SETTLED"
     CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
 
 
 class TripStatus(StrEnum):
