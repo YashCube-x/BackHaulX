@@ -7,25 +7,34 @@ from sqlalchemy import select
 
 from app.core.errors import AppError
 from app.core.security import (
+    ACCESS_COOKIE_NAME,
     decode_access_token,
     is_token_revoked,
     verify_ws_tracking_token,
 )
 from app.db.base import TripStatus, UserRole
 from app.db.session import get_db
-from app.models.logistics import ReturnTrip
+from app.models.logistics import Consignment, ReturnTrip
 from app.services.realtime import realtime_hub
 
 router = APIRouter(tags=["WebSocket"])
 
 
-async def _load_trip(websocket: WebSocket, trip_id: int) -> ReturnTrip | None:
+async def _load_trip_and_shipper_ids(
+    websocket: WebSocket, trip_id: int
+) -> tuple[ReturnTrip | None, set[int]]:
     db_gen_fn = websocket.app.dependency_overrides.get(get_db, get_db)
     db_gen = db_gen_fn()
     try:
         db = await anext(db_gen)
-        res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
-        return res.scalar_one_or_none()
+        trip_res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
+        trip = trip_res.scalar_one_or_none()
+        if trip is None:
+            return None, set()
+        shipper_res = await db.execute(
+            select(Consignment.shipper_id).where(Consignment.assigned_trip_id == trip_id)
+        )
+        return trip, {int(row[0]) for row in shipper_res.all()}
     finally:
         await db_gen.aclose()
 
@@ -35,6 +44,9 @@ async def track_trip_websocket(websocket: WebSocket, trip_id: int) -> None:
     """Stream real-time LOCATION_UPDATE and STATUS_CHANGE events for a trip."""
     token = websocket.query_params.get("token")
     ws_token = websocket.query_params.get("ws_token")
+    if not token and ws_token is None:
+        token = websocket.cookies.get(ACCESS_COOKIE_NAME)
+
     token_payload: dict | None = None
     if token:
         try:
@@ -46,26 +58,36 @@ async def track_trip_websocket(websocket: WebSocket, trip_id: int) -> None:
             await websocket.close(code=1008, reason="Invalid authentication token")
             return
 
-    if ws_token is not None and not verify_ws_tracking_token(ws_token, trip_id):
-        await websocket.close(code=1008, reason="Invalid tracking token")
-        return
+    has_valid_ws_token = False
+    if ws_token is not None:
+        if not verify_ws_tracking_token(ws_token, trip_id):
+            await websocket.close(code=1008, reason="Invalid tracking token")
+            return
+        has_valid_ws_token = True
 
-    trip = await _load_trip(websocket, trip_id)
+    trip, shipper_ids = await _load_trip_and_shipper_ids(websocket, trip_id)
 
     if trip is None:
         await websocket.close(code=1008, reason="Trip not found")
         return
 
-    # Public tracking applies only once a trip is ASSIGNED or IN_PROGRESS;
-    # unstarted/private trip offers require the owning driver or an ADMIN token.
+    sub = str(token_payload.get("sub")) if token_payload is not None else None
+    role = token_payload.get("role") if token_payload is not None else None
+    is_admin = role == UserRole.ADMIN.value
+    is_trip_driver = sub is not None and str(trip.driver_id) == sub
+    is_trip_shipper = sub is not None and sub.isdigit() and int(sub) in shipper_ids
+
+    # Unstarted/private trip offers require the owning driver or an ADMIN JWT.
     if trip.status not in {TripStatus.ASSIGNED, TripStatus.IN_PROGRESS}:
-        is_allowed = token_payload is not None and (
-            token_payload.get("role") == UserRole.ADMIN.value
-            or str(trip.driver_id) == str(token_payload.get("sub"))
-        )
-        if not is_allowed:
+        if not (is_admin or is_trip_driver):
             await websocket.close(code=1008, reason="Trip tracking unavailable")
             return
+    elif not (has_valid_ws_token or is_admin or is_trip_driver or is_trip_shipper):
+        await websocket.close(
+            code=1008,
+            reason="Authentication or valid tracking token required",
+        )
+        return
 
     await realtime_hub.connect(trip_id, websocket)
     try:

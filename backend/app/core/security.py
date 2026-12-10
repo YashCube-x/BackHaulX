@@ -1,5 +1,6 @@
 """Security helpers: password hashing, JWT tokens, and RBAC/KYC dependencies."""
 
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
@@ -165,20 +166,34 @@ def decode_refresh_token(token: str) -> dict:
     return _decode_token(token, "refresh")
 
 
-_revoked_jtis: set[str] = set()
+_MAX_MEMORY_REVOKED_JTIS = 10_000
+_revoked_jtis: OrderedDict[str, float] = OrderedDict()
+
+
+def _prune_revoked_jtis(now_ts: float) -> None:
+    while _revoked_jtis:
+        first_k, first_exp = next(iter(_revoked_jtis.items()))
+        if first_exp <= now_ts or len(_revoked_jtis) > _MAX_MEMORY_REVOKED_JTIS:
+            _revoked_jtis.popitem(last=False)
+        else:
+            break
 
 
 async def revoke_token_jti(jti: str | None, ttl_seconds: int = 7 * 24 * 3600) -> None:
-    """Revoke a JWT ID in Redis (with in-memory fallback)."""
+    """Revoke a JWT ID in Redis (with bounded in-memory TTL fallback)."""
     if not jti:
         return
-    _revoked_jtis.add(jti)
+    now_ts = time.time()
+    ttl = max(60, ttl_seconds)
+    _revoked_jtis[jti] = now_ts + ttl
+    _revoked_jtis.move_to_end(jti)
+    _prune_revoked_jtis(now_ts)
     from app.services.realtime import realtime_hub
 
     client = await realtime_hub.get_redis()
     if client is not None:
         try:
-            await client.setex(f"backhaulx:revoked_jti:{jti}", max(60, ttl_seconds), "1")
+            await client.setex(f"backhaulx:revoked_jti:{jti}", ttl, "1")
         except Exception:
             pass
 
@@ -187,8 +202,12 @@ async def is_token_revoked(jti: str | None) -> bool:
     """Return True if a JWT ID has been revoked via logout/rotation."""
     if not jti:
         return False
-    if jti in _revoked_jtis:
-        return True
+    now_ts = time.time()
+    exp_ts = _revoked_jtis.get(jti)
+    if exp_ts is not None:
+        if exp_ts > now_ts:
+            return True
+        _revoked_jtis.pop(jti, None)
     from app.services.realtime import realtime_hub
 
     client = await realtime_hub.get_redis()

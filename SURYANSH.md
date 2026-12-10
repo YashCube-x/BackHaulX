@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Celery workers & Redis Beat background scheduling (`SURYANSH-01` / `#57`) on `suryansh/m3-m4-celery-workers`
-- **Next Up:** Merge into `main`, then Razorpay sandbox (`#59`) and Notifications (`#61`).
+- **Active Phase:** WebSocket tracking auth fix (`#97`) on `suryansh/fix-97-ws-auth`, plus rebasing PR `#93` (Notifications) and PR `#95` (Razorpay sandbox) onto `main`.
+- **Next Up:** Peer review & merge of `#93`, `#95`, and `#97` fix PR, then final E2E testing.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 7 Security: Enforce `ws_token` or Authorized JWT on `/ws/track/{trip_id}` (Fixes #97)
+- What Changed: `backend/app/api/v1/ws.py` (require valid trip-scoped `ws_token` or JWT of owning driver, assigned consignment shipper, or `ADMIN` for `ASSIGNED`/`IN_PROGRESS` trips; close unauthorized sockets with `1008`), `backend/app/core/security.py` (bounded TTL-evicted `_revoked_jtis` memory fallback), `backend/app/services/realtime.py` (`clear_trip_location`), `backend/tests/test_m7_realtime_ws.py` (added unauthenticated, wrong-trip `ws_token`, unrelated-user JWT rejection, and shipper/admin/driver acceptance assertions).
+- Contract Impact: None (enforces existing `API_CONTRACTS.md` §4 `ws_token` / `token` contract).
+- Action needed: Suyash / Monika: review & merge `suryansh/fix-97-ws-auth`, then re-test and close `#97`.
 
 ### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
 - What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs
