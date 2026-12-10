@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     upload_dir: str = "./uploads"
     max_upload_bytes: int = 5 * 1024 * 1024
+    storage_backend: str = "local"
+    s3_bucket: str = ""
+    s3_region: str = "auto"
+    s3_endpoint_url: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_presign_ttl_seconds: int = 3600
     upload_url_ttl_seconds: int = 3600
     gst_rate_pct: float = 18.0
     redis_url: str = "redis://localhost:6379/0"

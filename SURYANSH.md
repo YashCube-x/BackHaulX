@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 4 `EXPIRED` consignment lifecycle & expiration sweep on `suryansh/m4-expired-lifecycle` (Refs #58)
-- **Next Up:** Merge into `main` after contract PR #89; wire scheduled sweep into Celery worker (`SURYANSH-01`).
+- **Active Phase:** Module 4 pluggable S3/R2 upload storage adapter (`STORAGE_BACKEND=local|s3`) on `suryansh/m4-s3-r2-uploads` (Refs #60)
+- **Next Up:** Merge into `main`, then fix Suryansh QA bugs (`#65`–`#69`, `#72`–`#76`) and implement Celery (`#57`), Razorpay sandbox (`#59`), and Notifications (`#61`).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 4: Pluggable S3 / Cloudflare R2 Object Storage Adapter (Refs #60)
+- What Changed: `backend/app/core/config.py` (`storage_backend`, `s3_bucket`, `s3_region`, `s3_endpoint_url`, `s3_access_key_id`, `s3_secret_access_key`, `s3_presign_ttl_seconds`), `backend/app/services/uploads.py` (AWS SigV4 `PUT` upload + presigned `GET` URL builder behind `STORAGE_BACKEND=s3`, preserving `STORAGE_BACKEND=local` fallback and magic-byte/5 MB validation), `backend/tests/test_s3_uploads.py`.
+- Contract Impact: None (`POST /api/v1/uploads` still returns `{url}`, either `/uploads/...` or presigned HTTPS URL).
+- Action needed: None (opt-in via env vars).
 
 ### [2026-12-10] — Module 4: `EXPIRED` Consignment Lifecycle & Sweep (Refs #58)
 - What Changed: `backend/app/db/base.py` (`ConsignmentStatus.EXPIRED`), `backend/app/services/state_machine.py` (allow `CREATED`/`CORRIDOR_MATCHED` -> `EXPIRED`, terminal `EXPIRED`), `backend/app/services/expiration.py` (`expire_stale_consignments` with idempotent `REFUND` ledger entries), `backend/app/services/geo.py` (exclude `window_end <= now`), `backend/app/api/v1/{admin,hub}.py` (`POST /api/v1/admin/consignments/expire-stale`, guard reassign/hub scan on `EXPIRED`), `backend/tests/test_expired_lifecycle.py`.
@@ -57,6 +62,7 @@
 - What Changed: `backend/app/services/{geo,optimizer,realtime,uploads,trip_sync}.py`, `backend/app/api/v1/{auth,admin,consignments,trips,payments,uploads,bot,ws}.py`, `backend/app/core/{config,security}.py`, `backend/app/models/logistics.py`, `backend/app/schemas/auth.py`, `backend/app/main.py`, `backend/app/seed.py`, `backend/alembic/versions/0003_m3_trip_detour_km.py`, `backend/tests/*`, `frontend/src/app/admin/page.tsx` (`31 passed` in `pytest`, `eslint` + `next build` clean).
 - Contract Impact: Additive auth endpoints (`GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`) and signed/auth protection on `GET /uploads/{prefix}/{filename}` proposed in `suryansh/contract-auth-session` (merge contract PR first).
 - Action needed: Suyash: `frontend/src/app/admin/page.tsx` no longer imports `isMockMode` or `DEMO_*`, so you can delete the temporary `isMockMode()` shim in `frontend/src/lib/api.ts`. Monika: run `cd backend && alembic upgrade head && pytest -q` (new migration `0003_m3_trip_detour_km`).
+>>>>>>> origin/main
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads`
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`); updated all 3 logs.
