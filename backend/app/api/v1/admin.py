@@ -207,6 +207,13 @@ async def get_control_tower_snapshot(
     )
     trips = list(trips_res.scalars().all())
     consignments = list(cons_res.scalars().all())
+    shipper_ids = {c.shipper_id for c in consignments}
+    shipper_names: dict[int, str] = {}
+    if shipper_ids:
+        shipper_rows = await db.execute(
+            select(User.id, User.name).where(User.id.in_(shipper_ids))
+        )
+        shipper_names = {uid: uname for uid, uname in shipper_rows.all()}
 
     live_map = await realtime_hub.get_trip_locations_batch([t.id for t in trips])
 
@@ -271,6 +278,7 @@ async def get_control_tower_snapshot(
                 "dropoff_lat": c.dropoff_lat,
                 "dropoff_lon": c.dropoff_lon,
                 "otp_failed_attempts": c.otp_failed_attempts,
+                "shipper_name": shipper_names.get(c.shipper_id),
             }
             for c in consignments
         ],

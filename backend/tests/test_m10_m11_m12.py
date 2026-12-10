@@ -149,6 +149,7 @@ async def test_admin_control_tower_escrow_idempotency_hub_and_bot(
     assert ct_json["metrics"]["total_consignments"] == 1
     assert ct_json["trips"][0]["route_geojson"]["type"] == "LineString"
     assert ct_json["trips"][0]["buffer_geojson"]["type"] == "Polygon"
+    assert ct_json["consignments"][0]["shipper_name"] == "M10 Seller"
 
     # Module 11: Idempotent payment webhook + GST Invoice
     settings = get_settings()

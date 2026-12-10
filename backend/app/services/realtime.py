@@ -4,6 +4,7 @@ import asyncio
 from collections import defaultdict
 from datetime import datetime, timezone
 import json
+import time
 from typing import Any
 from uuid import uuid4
 
@@ -28,7 +29,7 @@ class RealtimeHub:
         self._connections: dict[int, set[WebSocket]] = defaultdict(set)
         self._lock = asyncio.Lock()
         self._redis: aioredis.Redis | None = None
-        self._redis_checked = False
+        self._redis_retry_after: float = 0.0
         self._memory_geo: dict[int, dict[str, Any]] = {}
         self._instance_id = uuid4().hex
         self._pubsub_task: asyncio.Task[None] | None = None
@@ -41,14 +42,14 @@ class RealtimeHub:
                 return self._redis
             except Exception:
                 self._redis = None
-                self._redis_checked = False
-
-        if self._redis_checked:
-            return None
+                self._redis_retry_after = 0.0
 
         settings = get_settings()
         if not settings.redis_url:
-            self._redis_checked = True
+            return None
+
+        now = time.monotonic()
+        if now < self._redis_retry_after:
             return None
 
         try:
@@ -61,9 +62,10 @@ class RealtimeHub:
             )
             await client.ping()
             self._redis = client
+            self._redis_retry_after = 0.0
             return client
         except Exception:
-            self._redis_checked = True
+            self._redis_retry_after = now + 30.0
             return None
 
     async def reset_redis_cache(self) -> None:
@@ -71,7 +73,7 @@ class RealtimeHub:
         if self._redis is not None:
             await self._redis.aclose()
             self._redis = None
-        self._redis_checked = False
+        self._redis_retry_after = 0.0
         self._memory_geo.clear()
 
     async def set_trip_location(

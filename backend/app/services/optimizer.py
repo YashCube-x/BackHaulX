@@ -219,7 +219,9 @@ def solve_pdptw_bundle(
     search_params.local_search_metaheuristic = (
         routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
     )
-    search_params.time_limit.FromMilliseconds(150)
+    # Keep solver search capped so total Python+C++ solve stays well below 200ms.
+    search_params.time_limit.FromMilliseconds(80)
+    search_params.lns_time_limit.FromMilliseconds(30)
 
     solution = routing.SolveWithParameters(search_params)
 

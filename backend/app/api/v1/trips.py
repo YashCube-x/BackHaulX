@@ -1,6 +1,7 @@
 """Driver trip matching, atomic bundle acceptance, decline, and live GPS routes (Modules 2, 3, 7)."""
 
 from datetime import datetime, timezone
+import asyncio
 import json
 from urllib.parse import urlencode
 
@@ -124,7 +125,8 @@ async def match_return_trip(
         vehicle_capacity_kg=effective_capacity,
     )
 
-    bundle = solve_pdptw_bundle(
+    bundle = await asyncio.to_thread(
+        solve_pdptw_bundle,
         origin_name=body.origin_name.strip(),
         origin_lat=body.origin_lat,
         origin_lon=body.origin_lon,

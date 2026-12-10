@@ -2,9 +2,8 @@
 
 import { FormEvent, useState } from "react";
 import { UserPlus } from "lucide-react";
-import { getAccessToken } from "@/lib/api";
+import { adminFetch } from "./adminApi";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 type Role = "HUB_STAFF" | "ADMIN" | "CUSTOMER";
 
 export function StaffPanel() {
@@ -23,14 +22,19 @@ export function StaffPanel() {
     setNotice(null);
     setBusy(true);
     try {
-      const token = getAccessToken();
-      const res = await fetch(`${API_BASE}/api/v1/admin/users`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), email: email.trim(), password, role }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.message || `Request failed (${res.status})`);
+      const payload = await adminFetch<{ role: string; id: number; email: string }>(
+        "/api/v1/admin/users",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name: name.trim(),
+            phone: phone.trim(),
+            email: email.trim(),
+            password,
+            role,
+          }),
+        }
+      );
       setNotice(`Created ${payload.role} account #${payload.id} (${payload.email}).`);
       setName("");
       setPhone("");

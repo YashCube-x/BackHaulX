@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   IndianRupee,
@@ -14,7 +14,8 @@ import {
   Unlock,
 } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
-import { clearAuthSession, getAccessToken, getStoredUser, type AuthUser } from "@/lib/api";
+import { getStoredUser, type AuthUser } from "@/lib/api";
+import { adminFetch, adminLogout } from "./adminApi";
 import type { AdminConsignmentItem, AdminTripFeature } from "./AdminMap";
 import { ADMIN_PAGES, AdminSidebar, NAV } from "./AdminSidebar";
 import type { DriverQueueItem } from "./DriverKycPanel";
@@ -35,9 +36,6 @@ const MapPanel = memo(function MapPanel({ trips, consignments, drivers }: MapPan
   return <AdminMap trips={trips} consignments={consignments} drivers={drivers} />;
 });
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-
 interface ControlTowerData {
   metrics: {
     total_consignments: number;
@@ -48,23 +46,6 @@ interface ControlTowerData {
   };
   trips: AdminTripFeature[];
   consignments: AdminConsignmentItem[];
-}
-
-async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init?.headers ?? {}),
-    },
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(payload?.message || `Request failed (${res.status})`);
-  }
-  return payload as T;
 }
 
 
@@ -88,13 +69,20 @@ function AdminControlTowerContent() {
   const [reassignTargets, setReassignTargets] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const busyKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    busyKeyRef.current = busyKey;
+  }, [busyKey]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadAll = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true;
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [ct, drv] = await Promise.all([
         adminFetch<ControlTowerData>("/api/v1/admin/control-tower"),
@@ -102,10 +90,13 @@ function AdminControlTowerContent() {
       ]);
       setData(ct);
       setDrivers(drv);
+      if (silent) setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load Control Tower data.");
+      if (!silent) {
+        setError(err instanceof Error ? err.message : "Failed to load Control Tower data.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -113,8 +104,23 @@ function AdminControlTowerContent() {
     const timer = window.setTimeout(() => {
       void loadAll();
     }, 0);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !busyKeyRef.current) {
+        void loadAll({ silent: true });
+      }
+    }, 10000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible" && !busyKeyRef.current) {
+        void loadAll({ silent: true });
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
     return () => {
       window.clearTimeout(timer);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
   }, [loadAll]);
 
@@ -154,8 +160,8 @@ function AdminControlTowerContent() {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const handleLogout = () => {
-    clearAuthSession();
+  const handleLogout = async () => {
+    await adminLogout();
     router.push("/login?as=staff");
   };
 

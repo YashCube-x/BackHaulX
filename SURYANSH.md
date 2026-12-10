@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Non-enumerable `tracking_code` (`BHX-XXXXXXXX`) + `ws_token`, Tier A pricing, corridor matching, `/admin` auto-sync, and backend hardening on `suryansh/fix-long-corridor-matching`
-- **Next Up:** Merge `suryansh/contract-auth-session` first, then `suryansh/fix-long-corridor-matching`, then Suyash updates `/track` & `/shipper` UI for `tracking_code` + `ws_token` (and removes `isMockMode()` shim).
+- **Active Phase:** Hardening pass on `suryansh/fix-long-corridor-matching` (merged `origin/main` PRs #36–#41; offloaded OR-Tools PDPTW off event loop; `<200ms` solver cap; Redis reconnect cooldown; `shipper_name` on control-tower consignments; unified `/admin` API client with 401 refresh & logout revocation)
+- **Next Up:** Merge `suryansh/contract-auth-session` first, then `suryansh/fix-long-corridor-matching`; Suyash & Monika address remaining cross-owner gaps below.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Modules 3, 7, 10: Async Solver Offload, `<200ms` Cap, Control Tower `shipper_name` & `/admin` Auth Refresh
+- What Changed: `backend/app/api/v1/trips.py` (`asyncio.to_thread` for `solve_pdptw_bundle`), `backend/app/services/optimizer.py` (80ms solver / 30ms LNS time limits), `backend/app/services/realtime.py` (30s Redis reconnect cooldown instead of permanent lockout), `backend/app/api/v1/admin.py` (`shipper_name` on `/admin/control-tower` consignments), `backend/tests/test_m10_m11_m12.py`, `frontend/src/app/admin/{adminApi.ts,page.tsx,driver-kyc/page.tsx,trips/page.tsx,staff/page.tsx,StaffPanel.tsx}` (unified `adminFetch` with single-flight 401 token refresh, `api.logout()` revocation, and silent 10s background polling on `/admin`). Verified `pytest -v` (`32 passed`), `npm run lint` (`0` errors), and `npm run build`.
+- Contract Impact: None (`shipper_name` is additive/optional in `/admin/control-tower` already expected by `AdminMap.tsx`).
+- Action needed: Suyash: (1) add 401 refresh retry to `uploadFile` in `frontend/src/lib/api.ts`; (2) sync `mobile/src/api/client.ts` (`useMockFallback = false`, `/auth/refresh`, `/auth/logout`, `tracking_code`) if Expo app remains in scope. Monika: add `infra/docker-compose.yml`, `.github/workflows/ci.yml` (`pytest`, `eslint`, `next build`), `e2e/` Playwright smoke suite, and Module 11/12 UIs (`/invoice`, `/hub`).
 
 ### [2026-12-10] — Modules 2 & 7: Non-Enumerable `tracking_code` (`BHX-XXXXXXXX`) & Scoped `ws_token`
 - What Changed: `backend/app/models/logistics.py`, `backend/alembic/versions/0004_m2_consignment_tracking_code.py`, `backend/app/core/security.py`, `backend/app/schemas/consignment.py`, `backend/app/api/v1/{consignments,trips,admin,payments,ws}.py`, `backend/tests/{test_m4_lifecycle_otp_pod,test_m7_realtime_ws}.py` (`32 passed` in `pytest`, `alembic upgrade head` -> `0004_m2_tracking_code`).
