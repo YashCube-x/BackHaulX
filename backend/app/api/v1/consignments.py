@@ -6,6 +6,7 @@ import secrets
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -19,6 +20,7 @@ from app.core.security import (
 )
 from app.db.base import (
     ConsignmentStatus,
+    DisputeStatus,
     EscrowEventType,
     SettlementStatus,
     TripStatus,
@@ -26,8 +28,15 @@ from app.db.base import (
 )
 from app.db.session import get_db
 from app.db.types import point_ewkt
-from app.models.logistics import Consignment, PodRecord, ReturnTrip, TripAssignment
-from app.models.user import User
+from app.models.logistics import (
+    Consignment,
+    DisputeClaim,
+    DriverRating,
+    PodRecord,
+    ReturnTrip,
+    TripAssignment,
+)
+from app.models.user import DriverProfile, User
 from app.schemas.consignment import (
     ConsignmentSummary,
     ConsignmentTrackResponse,
@@ -87,6 +96,11 @@ def _to_summary(item: Consignment) -> ConsignmentSummary:
         dropoff_name=item.dropoff_name,
         dropoff_lat=item.dropoff_lat,
         dropoff_lon=item.dropoff_lon,
+        volume_cbm=item.volume_cbm,
+        cargo_category=item.cargo_category,
+        length_cm=item.length_cm,
+        width_cm=item.width_cm,
+        height_cm=item.height_cm,
     )
 
 
@@ -131,10 +145,20 @@ async def create_consignment(
         weight_kg=body.weight_kg,
         road_km=route.distance_km,
     )
+    volume_cbm = (
+        round(body.volume_cbm, 3)
+        if body.volume_cbm is not None
+        else round(max(0.1, body.weight_kg / 350.0), 3)
+    )
     consignment = Consignment(
         shipper_id=current_user.id,
         title=body.title.strip(),
         weight_kg=body.weight_kg,
+        length_cm=body.length_cm,
+        width_cm=body.width_cm,
+        height_cm=body.height_cm,
+        volume_cbm=volume_cbm,
+        cargo_category=body.cargo_category,
         pickup_name=body.pickup_name.strip(),
         pickup_lat=body.pickup_lat,
         pickup_lon=body.pickup_lon,
@@ -329,6 +353,37 @@ async def _load_driver_consignment(
     return consignment, trip
 
 
+def _check_geofence_or_override(
+    *,
+    consignment: Consignment,
+    actual_lat: float,
+    actual_lon: float,
+    target_lat: float,
+    target_lon: float,
+    override_code: str | None,
+    stage_label: str,
+) -> None:
+    settings = get_settings()
+    enforced = settings.enforce_geofence or settings.environment.strip().lower() == "production"
+    if not enforced:
+        return
+    dist_m = haversine_m(actual_lat, actual_lon, target_lat, target_lon)
+    if dist_m <= settings.geofence_radius_meters:
+        return
+    if (
+        override_code
+        and consignment.geofence_override_code
+        and hmac.compare_digest(override_code.strip().upper(), consignment.geofence_override_code)
+    ):
+        return
+    raise AppError(
+        400,
+        "GEOFENCE_VIOLATION",
+        f"Driver must be within the {stage_label} geofence (or supply an Ops override code) to verify OTP.",
+        {"distance_meters": round(dist_m, 1)},
+    )
+
+
 @router.post("/{id}/pickup-verify", response_model=PickupVerifyResponse)
 async def verify_pickup(
     id: int,
@@ -347,18 +402,15 @@ async def verify_pickup(
             "Too many failed OTP attempts. Contact Ops Admin for manual override.",
         )
 
-    settings = get_settings()
-    if settings.enforce_geofence:
-        dist_m = haversine_m(
-            body.lat, body.lon, consignment.pickup_lat, consignment.pickup_lon
-        )
-        if dist_m > settings.geofence_radius_meters:
-            raise AppError(
-                400,
-                "GEOFENCE_VIOLATION",
-                "Driver must be within the pickup geofence to verify OTP.",
-                {"distance_meters": round(dist_m, 1)},
-            )
+    _check_geofence_or_override(
+        consignment=consignment,
+        actual_lat=body.lat,
+        actual_lon=body.lon,
+        target_lat=consignment.pickup_lat,
+        target_lon=consignment.pickup_lon,
+        override_code=body.override_code,
+        stage_label="pickup",
+    )
 
     if not hmac.compare_digest(body.otp.strip(), consignment.pickup_otp):
         consignment.otp_failed_attempts += 1
@@ -418,18 +470,15 @@ async def verify_delivery(
 
     pod_photo_url = _validate_pod_url(body.pod_photo_url)
 
-    settings = get_settings()
-    if settings.enforce_geofence:
-        dist_m = haversine_m(
-            body.lat, body.lon, consignment.dropoff_lat, consignment.dropoff_lon
-        )
-        if dist_m > settings.geofence_radius_meters:
-            raise AppError(
-                400,
-                "GEOFENCE_VIOLATION",
-                "Driver must be within the dropoff geofence to verify delivery.",
-                {"distance_meters": round(dist_m, 1)},
-            )
+    _check_geofence_or_override(
+        consignment=consignment,
+        actual_lat=body.lat,
+        actual_lon=body.lon,
+        target_lat=consignment.dropoff_lat,
+        target_lon=consignment.dropoff_lon,
+        override_code=body.override_code,
+        stage_label="dropoff",
+    )
 
     if not hmac.compare_digest(body.otp.strip(), consignment.delivery_otp):
         consignment.otp_failed_attempts += 1
@@ -443,7 +492,17 @@ async def verify_delivery(
     now = datetime.now(timezone.utc)
     consignment.status = ConsignmentStatus.DELIVERED
     consignment.otp_failed_attempts = 0
-    consignment.settlement_status = SettlementStatus.SETTLED
+    open_dispute = (
+        await db.execute(
+            select(DisputeClaim.id).where(
+                DisputeClaim.consignment_id == consignment.id,
+                DisputeClaim.status.in_([DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW]),
+            )
+        )
+    ).scalar_one_or_none()
+    consignment.settlement_status = (
+        SettlementStatus.ON_HOLD if open_dispute is not None else SettlementStatus.SETTLED
+    )
 
     pod_res = await db.execute(
         select(PodRecord).where(PodRecord.consignment_id == consignment.id)
@@ -461,16 +520,25 @@ async def verify_delivery(
     pod.delivery_lon = body.lon
     pod.pod_photo_url = pod_photo_url
 
-    await record_escrow_event(
-        db,
-        event_type=EscrowEventType.DRIVER_SETTLEMENT_40,
-        amount_inr=round(consignment.offered_rate * 0.4, 2),
-        consignment_id=consignment.id,
-        trip_id=trip.id,
-        user_id=current_user.id,
-        idempotency_key=f"settlement-40:consignment:{consignment.id}",
-        metadata={"pod_photo_url": pod_photo_url},
-    )
+    if open_dispute is None:
+        await record_escrow_event(
+            db,
+            event_type=EscrowEventType.DRIVER_SETTLEMENT_40,
+            amount_inr=round(consignment.offered_rate * 0.4, 2),
+            consignment_id=consignment.id,
+            trip_id=trip.id,
+            user_id=current_user.id,
+            idempotency_key=f"settlement-40:consignment:{consignment.id}",
+            metadata={"pod_photo_url": pod_photo_url},
+        )
+
+    drv_prof = (
+        await db.execute(
+            select(DriverProfile).where(DriverProfile.user_id == current_user.id)
+        )
+    ).scalar_one_or_none()
+    if drv_prof is not None:
+        drv_prof.completed_trips_count += 1
 
     # Check if all consignments assigned to this trip are delivered/settled.
     trip_cons_res = await db.execute(
@@ -550,3 +618,79 @@ async def cancel_consignment(
             new_status=ConsignmentStatus.CANCELLED.value,
         )
     return {"id": consignment.id, "status": ConsignmentStatus.CANCELLED.value}
+
+
+class RateDriverRequest(BaseModel):
+    """Shipper post-delivery rating for the assigned driver (1-5)."""
+
+    score: int = Field(..., ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/{id}/rate")
+async def rate_consignment_driver(
+    id: int,
+    body: RateDriverRequest,
+    current_user: User = Depends(
+        require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, int | float]:
+    """Rate the driver after delivery and update DriverProfile.reliability_score."""
+    consignment = (
+        await db.execute(select(Consignment).where(Consignment.id == id))
+    ).scalar_one_or_none()
+    if consignment is None:
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
+    if current_user.role != UserRole.ADMIN and consignment.shipper_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You can only rate deliveries for your own consignments.")
+    if consignment.status not in {ConsignmentStatus.DELIVERED, ConsignmentStatus.SETTLED}:
+        raise AppError(
+            400,
+            "RATING_NOT_ALLOWED",
+            "Drivers can only be rated after consignment delivery.",
+        )
+    if consignment.assigned_trip_id is None:
+        raise AppError(400, "NO_DRIVER_ASSIGNED", "No trip assigned to this consignment.")
+
+    existing = (
+        await db.execute(select(DriverRating).where(DriverRating.consignment_id == consignment.id))
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise AppError(409, "ALREADY_RATED", "This consignment has already been rated.")
+
+    trip = (
+        await db.execute(select(ReturnTrip).where(ReturnTrip.id == consignment.assigned_trip_id))
+    ).scalar_one_or_none()
+    if trip is None:
+        raise AppError(404, "TRIP_NOT_FOUND", "Assigned trip not found.")
+
+    rating = DriverRating(
+        consignment_id=consignment.id,
+        trip_id=trip.id,
+        driver_id=trip.driver_id,
+        rater_user_id=current_user.id,
+        score=body.score,
+        comment=body.comment.strip() if body.comment else None,
+    )
+    db.add(rating)
+
+    profile = (
+        await db.execute(select(DriverProfile).where(DriverProfile.user_id == trip.driver_id))
+    ).scalar_one_or_none()
+    if profile is not None:
+        prev_total = profile.reliability_score * max(1, profile.rating_count)
+        new_count = profile.rating_count + 1
+        profile.rating_count = new_count
+        profile.reliability_score = round(
+            max(1.0, min(5.0, (prev_total + body.score) / (new_count + (1 if new_count == 1 else 0)))),
+            2,
+        )
+
+    await db.commit()
+    return {
+        "consignment_id": consignment.id,
+        "driver_id": trip.driver_id,
+        "score": body.score,
+        "reliability_score": profile.reliability_score if profile is not None else float(body.score),
+    }

@@ -12,6 +12,12 @@ import {
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const REFRESH_KEY = "backhaulx_refresh_token";
 
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const hit = document.cookie.split("; ").find((row) => row.startsWith("bhx_csrf="));
+  return hit ? decodeURIComponent(hit.split("=", 2)[1]) : null;
+}
+
 let refreshing: Promise<boolean> | null = null;
 
 async function refreshAdminSession(): Promise<boolean> {
@@ -19,12 +25,12 @@ async function refreshAdminSession(): Promise<boolean> {
   refreshing = (async () => {
     const refresh =
       typeof window === "undefined" ? null : window.localStorage.getItem(REFRESH_KEY);
-    if (!refresh) return false;
     try {
       const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refresh }),
+        body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
       });
       if (res.ok) {
         const data = (await res.json()) as LoginResponse;
@@ -53,11 +59,14 @@ export async function adminFetch<T>(
   retried = false
 ): Promise<T> {
   const token = getAccessToken();
+  const csrf = readCsrfCookie();
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(csrf ? { "X-CSRF-Token": csrf } : {}),
       ...(init?.headers ?? {}),
     },
   });

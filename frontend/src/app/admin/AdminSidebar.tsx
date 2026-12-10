@@ -6,6 +6,7 @@ import {
   LogOut,
   Map as MapIcon,
   Package,
+  ShieldAlert,
   Truck,
   UserCog,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { ConfirmLogout } from "@/components/ConfirmLogout";
 export const ADMIN_PAGES: Record<string, string> = {
   trips: "/admin/trips",
   "driver-kyc": "/admin/driver-kyc",
+  disputes: "/admin/disputes",
   staff: "/admin/staff",
 };
 
@@ -26,6 +28,7 @@ export const NAV = [
   { id: "trips", label: "Trips", icon: Truck },
   { id: "driver-kyc", label: "Driver KYC", icon: IdCard },
   { id: "consignments", label: "Consignments", icon: Package },
+  { id: "disputes", label: "Disputes & Audit", icon: ShieldAlert },
   { id: "staff", label: "Staff Accounts", icon: UserCog },
 ] as const;
 

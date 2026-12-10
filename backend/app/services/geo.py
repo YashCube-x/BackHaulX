@@ -2,9 +2,10 @@
 
 from collections import OrderedDict
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import math
+import time
 from typing import Sequence
 
 import httpx
@@ -35,7 +36,70 @@ class RouteGeometry:
 
 
 _osrm_memory_cache: OrderedDict[str, tuple[float, RouteGeometry]] = OrderedDict()
+_osrm_table_cache: OrderedDict[
+    str, tuple[float, tuple[list[list[int]], list[list[int]]]]
+] = OrderedDict()
 _osrm_http_client: httpx.AsyncClient | None = None
+
+_IST_OFFSET = timedelta(hours=5, minutes=30)
+
+
+@dataclass(frozen=True)
+class CityNoEntryZone:
+    """Heavy commercial vehicle daytime city no-entry zone in IST."""
+
+    city: str
+    lat: float
+    lon: float
+    radius_km: float
+    curfew_start_hour_ist: int = 7
+    curfew_end_hour_ist: int = 22
+
+
+CITY_NO_ENTRY_ZONES: tuple[CityNoEntryZone, ...] = (
+    CityNoEntryZone("Delhi NCR", 28.6139, 77.2090, 18.0, 7, 22),
+    CityNoEntryZone("Agra", 27.1767, 78.0081, 8.0, 7, 22),
+    CityNoEntryZone("Kanpur", 26.4499, 80.3319, 9.0, 7, 22),
+    CityNoEntryZone("Jaipur", 26.9124, 75.7873, 10.0, 7, 22),
+    CityNoEntryZone("Pune", 18.5204, 73.8567, 12.0, 7, 22),
+    CityNoEntryZone("Nashik", 19.9975, 73.7898, 8.0, 7, 22),
+    CityNoEntryZone("Mumbai", 19.0760, 72.8777, 16.0, 7, 22),
+)
+
+
+def find_no_entry_zone(lat: float, lon: float) -> CityNoEntryZone | None:
+    """Return the matching heavy-truck city no-entry zone if (lat, lon) falls inside one."""
+    for zone in CITY_NO_ENTRY_ZONES:
+        if haversine_km(lat, lon, zone.lat, zone.lon) <= zone.radius_km:
+            return zone
+    return None
+
+
+def compute_curfew_intervals_minutes(
+    zone: CityNoEntryZone,
+    departure_utc: datetime,
+    horizon_minutes: int,
+) -> list[tuple[int, int]]:
+    """Return [start_offset_min, end_offset_min] curfew intervals overlapping [0, horizon_minutes]."""
+    dep = (
+        departure_utc.replace(tzinfo=timezone.utc)
+        if departure_utc.tzinfo is None
+        else departure_utc.astimezone(timezone.utc)
+    )
+    dep_ist = dep + _IST_OFFSET
+    day_base = dep_ist.replace(hour=0, minute=0, second=0, microsecond=0)
+    intervals: list[tuple[int, int]] = []
+    for day_delta in (0, 1, 2):
+        day_start = day_base + timedelta(days=day_delta)
+        c_start = day_start + timedelta(hours=zone.curfew_start_hour_ist)
+        c_end = day_start + timedelta(hours=zone.curfew_end_hour_ist)
+        start_m = int(round((c_start - dep_ist).total_seconds() / 60.0))
+        end_m = int(round((c_end - dep_ist).total_seconds() / 60.0))
+        clamped_start = max(0, start_m)
+        clamped_end = min(horizon_minutes, end_m)
+        if clamped_end > clamped_start:
+            intervals.append((clamped_start, clamped_end))
+    return intervals
 
 
 def _get_osrm_client(timeout_seconds: float) -> httpx.AsyncClient:
@@ -349,6 +413,112 @@ async def fetch_osrm_route(
     )
 
 
+def _clone_matrix(mat: list[list[int]]) -> list[list[int]]:
+    return [row[:] for row in mat]
+
+
+async def fetch_osrm_table(
+    waypoints: Sequence[tuple[float, float]],
+    *,
+    allow_network: bool = True,
+) -> tuple[list[list[int]], list[list[int]]] | None:
+    """Fetch NxN driving distance (m) & duration (min) matrices via OSRM /table API."""
+    n = len(waypoints)
+    if n < 2:
+        return None
+
+    settings = get_settings()
+    if not allow_network or not settings.osrm_base_url:
+        return None
+
+    cache_key = _osrm_cache_key(waypoints)
+    now_ts = time.monotonic()
+    cached = _osrm_table_cache.get(cache_key)
+    if cached is not None and (now_ts - cached[0]) < _OSRM_CACHE_TTL_SEC:
+        _osrm_table_cache.move_to_end(cache_key)
+        return _clone_matrix(cached[1][0]), _clone_matrix(cached[1][1])
+
+    from app.services.realtime import realtime_hub
+
+    redis_client = await realtime_hub.get_redis()
+    if redis_client is not None:
+        try:
+            raw_cached = await redis_client.get(f"backhaulx:osrm_table:{cache_key}")
+            if raw_cached:
+                data = json.loads(raw_cached)
+                dists = data.get("distances_m")
+                durs = data.get("durations_min")
+                if (
+                    isinstance(dists, list)
+                    and isinstance(durs, list)
+                    and len(dists) == n
+                    and len(durs) == n
+                ):
+                    _osrm_table_cache[cache_key] = (now_ts, (dists, durs))
+                    return _clone_matrix(dists), _clone_matrix(durs)
+        except Exception:
+            pass
+
+    coords = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in waypoints)
+    url = (
+        f"{settings.osrm_base_url.rstrip('/')}/table/v1/driving/{coords}"
+        "?annotations=distance,duration"
+    )
+    try:
+        client = _get_osrm_client(settings.osrm_timeout_seconds)
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+        raw_dists = payload.get("distances")
+        raw_durs = payload.get("durations")
+        if (
+            not isinstance(raw_dists, list)
+            or not isinstance(raw_durs, list)
+            or len(raw_dists) != n
+            or len(raw_durs) != n
+        ):
+            return None
+
+        dists_m: list[list[int]] = []
+        durs_min: list[list[int]] = []
+        for i in range(n):
+            if (
+                not isinstance(raw_dists[i], list)
+                or not isinstance(raw_durs[i], list)
+                or len(raw_dists[i]) != n
+                or len(raw_durs[i]) != n
+            ):
+                return None
+            dist_row: list[int] = []
+            dur_row: list[int] = []
+            for j in range(n):
+                d_val = raw_dists[i][j]
+                t_val = raw_durs[i][j]
+                if d_val is None or t_val is None:
+                    return None
+                dist_row.append(max(0, int(round(float(d_val)))))
+                dur_row.append(max(0, int(round(float(t_val) / 60.0))))
+            dists_m.append(dist_row)
+            durs_min.append(dur_row)
+
+        _osrm_table_cache[cache_key] = (now_ts, (dists_m, durs_min))
+        while len(_osrm_table_cache) > _OSRM_CACHE_MAX:
+            _osrm_table_cache.popitem(last=False)
+        if redis_client is not None:
+            try:
+                await redis_client.setex(
+                    f"backhaulx:osrm_table:{cache_key}",
+                    _OSRM_CACHE_TTL_SEC,
+                    json.dumps({"distances_m": dists_m, "durations_min": durs_min}),
+                )
+            except Exception:
+                pass
+        return _clone_matrix(dists_m), _clone_matrix(durs_min)
+    except Exception:
+        return None
+
+
 def build_postgis_corridor_sql() -> str:
     """PostGIS ST_Buffer + ST_Contains corridor pruning query used on PostgreSQL."""
     return """
@@ -357,6 +527,7 @@ def build_postgis_corridor_sql() -> str:
         WHERE status IN ('CREATED', 'CORRIDOR_MATCHED')
           AND assigned_trip_id IS NULL
           AND weight_kg <= :vehicle_capacity_kg
+          AND volume_cbm <= :vehicle_capacity_cbm
           AND window_end > NOW()
           AND ST_Contains(
                 ST_Buffer(ST_GeomFromText(:route_wkt, 4326)::geography, :buffer_meters)::geometry,
@@ -393,6 +564,7 @@ async def prune_corridor_consignments(
     route_points: Sequence[tuple[float, float]],
     buffer_meters: int,
     vehicle_capacity_kg: int,
+    vehicle_capacity_cbm: float = 36.0,
 ) -> list[Consignment]:
     """Return unassigned, unexpired, forward-direction consignments inside buffer_meters."""
     dialect_name = db.bind.dialect.name if db.bind is not None else "sqlite"
@@ -406,6 +578,7 @@ async def prune_corridor_consignments(
                 "route_wkt": route_wkt,
                 "buffer_meters": buffer_meters,
                 "vehicle_capacity_kg": vehicle_capacity_kg,
+                "vehicle_capacity_cbm": vehicle_capacity_cbm,
             },
         )
         candidate_ids = [int(r[0]) for r in rows.fetchall()]
@@ -436,6 +609,7 @@ async def prune_corridor_consignments(
             ),
             Consignment.assigned_trip_id.is_(None),
             Consignment.weight_kg <= vehicle_capacity_kg,
+            Consignment.volume_cbm <= vehicle_capacity_cbm,
         )
         .order_by(Consignment.id.asc())
     )
