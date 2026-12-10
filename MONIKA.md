@@ -17,6 +17,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
+- What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs
+- Contract Impact: None
+- Action needed: Suryansh and Monika: review/approve this shared-docs PR (it needs a second developer's approval)
+
 ### [2026-12-10] — Contract PR Update: Sandbox Payments, Worker Health & Notifications (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added Section 3E: Razorpay sandbox checkout/payout retry, `/admin/worker-health`, `/admin/notifications`); updated all 3 logs.
 - Contract Impact: Additive & backward-compatible.
