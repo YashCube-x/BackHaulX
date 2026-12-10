@@ -5,7 +5,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   IndianRupee,
-  LogOut,
   RefreshCw,
   RotateCcw,
   Truck,
@@ -18,7 +17,7 @@ import { RoleGate } from "@/components/auth/RoleGate";
 import { getStoredUser, type AuthUser } from "@/lib/api";
 import { adminFetch, adminLogout } from "./adminApi";
 import type { AdminConsignmentItem, AdminTripFeature } from "./AdminMap";
-import { ADMIN_PAGES, AdminSidebar, NAV } from "./AdminSidebar";
+import { ADMIN_PAGES, AdminMobileLogoutButton, AdminSidebar, NAV } from "./AdminSidebar";
 import type { DriverQueueItem } from "./DriverKycPanel";
 
 const AdminMap = dynamic(() => import("./AdminMap"), {
@@ -268,14 +267,7 @@ function AdminControlTowerContent() {
                   <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
                   Refresh
                 </button>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  aria-label="Logout"
-                  className="inline-flex items-center rounded-[5px] border border-[#E2E8F0] bg-white p-2 hover:bg-neutral-50 cursor-pointer lg:hidden"
-                >
-                  <LogOut className="h-4 w-4" />
-                </button>
+                <AdminMobileLogoutButton onLogout={() => void handleLogout()} />
               </div>
             </div>
             <nav className="flex gap-1 overflow-x-auto px-4 pb-2 lg:hidden" aria-label="Admin sections">
@@ -390,6 +382,9 @@ function AdminControlTowerContent() {
                   <option value="PICKED_UP">PICKED_UP</option>
                   <option value="IN_TRANSIT">IN_TRANSIT</option>
                   <option value="DELIVERED">DELIVERED</option>
+                  <option value="SETTLED">SETTLED</option>
+                  <option value="CANCELLED">CANCELLED</option>
+                  <option value="EXPIRED">EXPIRED</option>
                 </select>
               </div>
               <div className="mt-4 space-y-3">

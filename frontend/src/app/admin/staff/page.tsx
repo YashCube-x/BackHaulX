@@ -6,7 +6,7 @@ import { Truck } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
 import { getStoredUser, type AuthUser } from "@/lib/api";
 import { adminFetch, adminLogout } from "../adminApi";
-import { ADMIN_PAGES, AdminSidebar, NAV } from "../AdminSidebar";
+import { ADMIN_PAGES, AdminMobileLogoutButton, AdminSidebar, NAV } from "../AdminSidebar";
 import { StaffPanel } from "../StaffPanel";
 
 export default function AdminStaffPage() {
@@ -55,12 +55,15 @@ function StaffView() {
       <AdminSidebar active="staff" onNavigate={goTo} pendingKyc={pending} me={me} onLogout={logout} />
       <div className="lg:pl-60">
         <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-[#FAFAF7]/95">
-          <div className="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
-            <span className="flex h-7 w-7 items-center justify-center rounded-[5px] bg-[#F5C400] lg:hidden">
-              <Truck className="h-4 w-4" />
-            </span>
-            <h1 className="font-display text-xl font-extrabold tracking-tight">Staff Accounts</h1>
-            <span className="hidden text-xs font-semibold text-neutral-500 sm:inline">Ops Control Tower</span>
+          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-[5px] bg-[#F5C400] lg:hidden">
+                <Truck className="h-4 w-4" />
+              </span>
+              <h1 className="font-display text-xl font-extrabold tracking-tight">Staff Accounts</h1>
+              <span className="hidden text-xs font-semibold text-neutral-500 sm:inline">Ops Control Tower</span>
+            </div>
+            <AdminMobileLogoutButton onLogout={() => void logout()} />
           </div>
           <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2 lg:hidden" aria-label="Admin sections">
             {NAV.map((n) => (
