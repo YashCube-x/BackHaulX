@@ -1,5 +1,6 @@
 "use client";
 
+import { RouteNotices } from "@/components/driver/RouteNotices";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, ChevronRight, Loader2, MapPin, Navigation, TriangleAlert } from "lucide-react";
@@ -29,6 +30,8 @@ export default function DriverHome() {
   const [destination, setDestination] = useState("Kanpur");
   const [capacity, setCapacity] = useState(3800);
   const [deadline, setDeadline] = useState(360);
+  const [cbm, setCbm] = useState(36);
+  const [avoidCurfew, setAvoidCurfew] = useState(false);
 
   const plan = planLoads(d.truck, d.booked, []);
   const cap = totalCapacityKg(d.truck);
@@ -64,7 +67,7 @@ export default function DriverHome() {
           className="mt-4 space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!sameCity) void d.broadcast({ origin, destination, capacityKg: capacity, deadlineMinutes: deadline });
+            if (!sameCity) void d.broadcast({ origin, destination, capacityKg: capacity, deadlineMinutes: deadline, capacityCbm: cbm, enforceCurfew: avoidCurfew });
           }}
         >
           <div className="grid grid-cols-2 gap-3">
@@ -102,11 +105,30 @@ export default function DriverHome() {
               </select>
             </label>
           </div>
+          <div className="grid grid-cols-2 items-end gap-3">
+            <label className="block text-xs font-bold">
+              Free volume (m³)
+              <input
+                className={`${field} num mt-1`}
+                type="number"
+                inputMode="decimal"
+                min={1}
+                max={200}
+                step={0.5}
+                value={cbm}
+                onChange={(e) => setCbm(Math.max(0, Number(e.target.value)))}
+              />
+            </label>
+            <label className="flex min-h-12 cursor-pointer items-center gap-2 text-xs font-bold">
+              <input type="checkbox" className="h-5 w-5 accent-[#111111]" checked={avoidCurfew} onChange={(e) => setAvoidCurfew(e.target.checked)} />
+              Avoid city no-entry hours
+            </label>
+          </div>
           {sameCity && <p className="text-xs font-semibold text-[#991B1B]">Pick two different cities.</p>}
           <MotionButton
             type="submit"
             {...press}
-            disabled={busy || sameCity || capacity < 100}
+            disabled={busy || sameCity || capacity < 100 || cbm <= 0}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#111111] text-sm font-bold text-[#F5C400] disabled:opacity-50"
           >
             {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Finding loads…</> : <>Find loads <ArrowRight className="h-4 w-4" /></>}
@@ -137,6 +159,7 @@ export default function DriverHome() {
       {d.phase === "OFFERED" && d.economics && (
         <Pop key="offer" className="space-y-3" >
           <h2 className="font-display text-lg font-bold">Detour offer</h2>
+          <RouteNotices notices={d.routeNotices} />
           <div className="rounded-xl border border-[#111111] bg-white p-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <MapPin className="h-4 w-4" />

@@ -47,7 +47,10 @@ const DEFAULT_BASE_URL = 'http://localhost:8000';
 class BackHaulApiClient {
   private baseUrl: string = DEFAULT_BASE_URL;
   private accessToken: string | null = null;
-  private useMockFallback: boolean = true;
+  // Live API by default; the mock fallback is opt-in via setMockFallback(true).
+  private useMockFallback: boolean = false;
+  private refreshToken: string | null = null;
+  private refreshing: Promise<boolean> | null = null;
 
   setBaseUrl(url: string): void {
     this.baseUrl = url.replace(/\/+$/, '');
@@ -59,6 +62,10 @@ class BackHaulApiClient {
 
   setAccessToken(token: string | null): void {
     this.accessToken = token;
+  }
+
+  setRefreshToken(token: string | null): void {
+    this.refreshToken = token;
   }
 
   getAccessToken(): string | null {
@@ -77,10 +84,66 @@ class BackHaulApiClient {
     await new Promise((resolve) => setTimeout(resolve, 350));
   }
 
+  /** POST /api/v1/auth/refresh. One refresh at a time; true when new tokens were stored. */
+  private refreshSession(): Promise<boolean> {
+    if (this.refreshing) return this.refreshing;
+    const token = this.refreshToken;
+    if (!token) return Promise.resolve(false);
+    this.refreshing = (async () => {
+      try {
+        const res = await fetch(`${this.baseUrl}/api/v1/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: token }),
+        });
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            this.accessToken = null;
+            this.refreshToken = null;
+          }
+          return false;
+        }
+        const data = (await res.json()) as LoginResponse;
+        this.accessToken = data.access_token;
+        this.refreshToken = data.refresh_token;
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.refreshing = null;
+      }
+    })();
+    return this.refreshing;
+  }
+
+  /** POST /api/v1/auth/logout (best effort), then forget the session locally. */
+  async logout(): Promise<void> {
+    const access = this.accessToken;
+    const refresh = this.refreshToken;
+    this.accessToken = null;
+    this.refreshToken = null;
+    if (this.useMockFallback || !access) return;
+    try {
+      await fetch(`${this.baseUrl}/api/v1/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` },
+        body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+      });
+    } catch {
+      // Local sign-out already happened.
+    }
+  }
+
+  /** GET /api/v1/auth/me: the signed-in user with a fresh kyc_status. */
+  async getMe(): Promise<LoginResponse['user']> {
+    return this.request<LoginResponse['user']>('GET', '/api/v1/auth/me');
+  }
+
   private async request<T>(
     method: 'GET' | 'POST' | 'PATCH',
     path: string,
-    body?: unknown
+    body?: unknown,
+    retried = false
   ): Promise<T> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -94,6 +157,10 @@ class BackHaulApiClient {
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+
+    if (response.status === 401 && !retried && this.accessToken && !path.startsWith('/api/v1/auth/')) {
+      if (await this.refreshSession()) return this.request<T>(method, path, body, true);
+    }
 
     if (!response.ok) {
       let errPayload: ApiErrorPayload = {
@@ -150,6 +217,7 @@ class BackHaulApiClient {
       payload
     );
     this.setAccessToken(res.access_token);
+    this.setRefreshToken(res.refresh_token);
     return res;
   }
 

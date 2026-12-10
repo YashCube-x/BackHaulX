@@ -4,6 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useAnimationControls } from "motion/react";
 import { Camera, Loader2, X } from "lucide-react";
 
+/** Throw from `onSubmit` on a 400 GEOFENCE_VIOLATION: the sheet then asks for the Ops override code. */
+export class NeedsOverrideError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NeedsOverrideError";
+  }
+}
+
 interface Props {
   open: boolean;
   title: string;
@@ -12,7 +20,7 @@ interface Props {
   requirePhoto?: boolean;
   submitLabel: string;
   /** Resolve on success; throw an Error with a user-facing message on failure. */
-  onSubmit: (otp: string, photo: File | null) => Promise<void>;
+  onSubmit: (otp: string, photo: File | null, overrideCode?: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -22,6 +30,8 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needOverride, setNeedOverride] = useState(false);
+  const [override, setOverride] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const shake = useAnimationControls();
 
@@ -53,8 +63,9 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(otp, photo);
+      await onSubmit(otp, photo, needOverride && override.trim() ? override.trim() : undefined);
     } catch (e) {
+      if (e instanceof NeedsOverrideError) setNeedOverride(true);
       setError(e instanceof Error ? e.message : "Something went wrong.");
       void shake.start({ x: [0, -10, 10, -8, 8, -4, 0], transition: { duration: 0.45 } });
       setBusy(false);
@@ -154,6 +165,26 @@ export function OtpSheet({ open, title, subtitle, hint, requirePhoto, submitLabe
                 }}
               />
             </label>
+          </div>
+        )}
+
+        {needOverride && (
+          <div className="mt-4">
+            <label htmlFor="override-code" className="block text-xs font-bold uppercase tracking-wide text-neutral-500">
+              Ops geofence override code
+            </label>
+            <input
+              id="override-code"
+              value={override}
+              onChange={(e) => setOverride(e.target.value.toUpperCase().slice(0, 16))}
+              autoCapitalize="characters"
+              autoComplete="off"
+              placeholder="Ask BackHaulX Ops"
+              className="num mt-1 h-12 w-full rounded-lg border-2 border-[#111111] bg-white px-3 text-sm font-bold uppercase focus:outline-none focus:ring-2 focus:ring-[#F5C400]"
+            />
+            <p className="mt-1 text-xs text-neutral-500">
+              You are outside the stop&apos;s allowed radius. Call Ops, enter the code they give you, then confirm again.
+            </p>
           </div>
         )}
 
