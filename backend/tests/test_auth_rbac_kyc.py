@@ -223,6 +223,11 @@ async def test_driver_kyc_flow_and_verified_driver_guard(
     assert self_approve.status_code == 403
     _assert_standard_error(self_approve.json(), "FORBIDDEN")
 
+    # Before KYC submission, newly registered driver starts with kyc_status=PENDING
+    me_before = await client.get("/api/v1/auth/me", headers=drv_headers)
+    assert me_before.status_code == 200
+    assert me_before.json()["kyc_status"] == "PENDING"
+
     # Submit KYC
     kyc_res = await client.post(
         "/api/v1/drivers/kyc",
@@ -236,6 +241,10 @@ async def test_driver_kyc_flow_and_verified_driver_guard(
     )
     assert kyc_res.status_code == 200
     assert kyc_res.json() == {"kyc_status": "PENDING"}
+
+    me_pending = await client.get("/api/v1/auth/me", headers=drv_headers)
+    assert me_pending.status_code == 200
+    assert me_pending.json()["kyc_status"] == "PENDING"
 
     # Register a temporary test-only route using require_verified_driver
     @app.get("/_test/verified-driver-only")
@@ -255,6 +264,10 @@ async def test_driver_kyc_flow_and_verified_driver_guard(
         )
         assert approved.status_code == 200
         assert approved.json() == {"driver_id": driver_id, "kyc_status": "VERIFIED"}
+
+        me_verified = await client.get("/api/v1/auth/me", headers=drv_headers)
+        assert me_verified.status_code == 200
+        assert me_verified.json()["kyc_status"] == "VERIFIED"
 
         allowed = await client.get("/_test/verified-driver-only", headers=drv_headers)
         assert allowed.status_code == 200
@@ -283,3 +296,62 @@ async def test_admin_can_create_hub_staff_and_admin(
     assert res.status_code == 201
     assert res.json()["role"] == "HUB_STAFF"
     assert res.json()["kyc_status"] is None
+
+
+async def test_refresh_token_rotation_and_logout_revocation(client: AsyncClient) -> None:
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Refresh Seller",
+            "phone": "+91 98777 11111",
+            "email": "refresh@example.com",
+            "password": "Password@123",
+            "role": "SELLER",
+        },
+    )
+    assert reg.status_code == 201
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"phone_or_email": "refresh@example.com", "password": "Password@123"},
+    )
+    assert login.status_code == 200
+    access_1 = login.json()["access_token"]
+    refresh_1 = login.json()["refresh_token"]
+
+    ref = await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh_1})
+    assert ref.status_code == 200
+    access_2 = ref.json()["access_token"]
+    refresh_2 = ref.json()["refresh_token"]
+    assert access_2 != access_1
+    assert refresh_2 != refresh_1
+
+    # Reusing rotated refresh_1 must fail
+    reuse = await client.post("/api/v1/auth/refresh", json={"refresh_token": refresh_1})
+    assert reuse.status_code == 401
+    assert reuse.json()["error_code"] == "TOKEN_REVOKED"
+
+    # Logout revokes access_2 and refresh_2
+    out = await client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {access_2}"},
+        json={"refresh_token": refresh_2},
+    )
+    assert out.status_code == 200
+
+    me_after = await client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {access_2}"},
+    )
+    assert me_after.status_code == 401
+    assert me_after.json()["error_code"] == "TOKEN_REVOKED"
+
+
+def test_production_settings_reject_default_secrets(monkeypatch) -> None:
+    import pytest
+    from app.core.config import Settings
+
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    monkeypatch.delenv("BOT_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("PAYMENT_WEBHOOK_SECRET", raising=False)
+    with pytest.raises(ValueError, match="JWT_SECRET"):
+        Settings(_env_file=None, environment="production")

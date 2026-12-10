@@ -145,7 +145,53 @@ async def test_corridor_pruning_includes_inside_15km_and_excludes_outside(
         delivery_otp="8888",
         settlement_status=SettlementStatus.PENDING,
     )
-    db_session.add_all([inside, pickup_outside, dropoff_outside, overweight])
+    # Reverse-direction inside corridor: Etawah -> Firozabad on an Agra -> Kanpur trip
+    reverse_direction = Consignment(
+        shipper_id=seller.id,
+        title="Reverse Direction Load",
+        weight_kg=900,
+        pickup_name="Etawah",
+        pickup_lat=26.7855,
+        pickup_lon=79.0215,
+        dropoff_name="Firozabad",
+        dropoff_lat=27.1591,
+        dropoff_lon=78.3957,
+        pickup_geom=point_ewkt(79.0215, 26.7855),
+        dropoff_geom=point_ewkt(78.3957, 27.1591),
+        window_start=now,
+        window_end=now + timedelta(hours=8),
+        market_rate_inr=3000.0,
+        offered_rate=1500.0,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp="9999",
+        delivery_otp="0000",
+        settlement_status=SettlementStatus.PENDING,
+    )
+    # Expired load inside corridor should not match
+    expired = Consignment(
+        shipper_id=seller.id,
+        title="Expired Load",
+        weight_kg=900,
+        pickup_name="Firozabad",
+        pickup_lat=27.1591,
+        pickup_lon=78.3957,
+        dropoff_name="Etawah",
+        dropoff_lat=26.7855,
+        dropoff_lon=79.0215,
+        pickup_geom=point_ewkt(78.3957, 27.1591),
+        dropoff_geom=point_ewkt(79.0215, 26.7855),
+        window_start=now - timedelta(hours=10),
+        window_end=now - timedelta(hours=1),
+        market_rate_inr=3000.0,
+        offered_rate=1500.0,
+        status=ConsignmentStatus.CREATED,
+        pickup_otp="1212",
+        delivery_otp="3434",
+        settlement_status=SettlementStatus.PENDING,
+    )
+    db_session.add_all(
+        [inside, pickup_outside, dropoff_outside, overweight, reverse_direction, expired]
+    )
     await db_session.commit()
 
     matched = await prune_corridor_consignments(

@@ -19,15 +19,22 @@ from app.models.user import User
 
 @pytest.fixture
 async def db_session(tmp_path) -> AsyncIterator[AsyncSession]:
-    """Create a fresh SQLite database per test function."""
-    db_file = tmp_path / "test_backhaulx.db"
-    test_engine = create_async_engine(
-        f"sqlite+aiosqlite:///{db_file}",
-        echo=False,
-        poolclass=NullPool,
-    )
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    """Create a fresh SQLite database per test function (or use TEST_DATABASE_URL if set)."""
+    custom_url = os.getenv("TEST_DATABASE_URL")
+    if custom_url:
+        test_engine = create_async_engine(custom_url, echo=False, poolclass=NullPool)
+        async with test_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
+    else:
+        db_file = tmp_path / "test_backhaulx.db"
+        test_engine = create_async_engine(
+            f"sqlite+aiosqlite:///{db_file}",
+            echo=False,
+            poolclass=NullPool,
+        )
+        async with test_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
     session_factory = async_sessionmaker(
         bind=test_engine,

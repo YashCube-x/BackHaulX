@@ -4,11 +4,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Truck } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
-import { clearAuthSession, getAccessToken, getStoredUser, type AuthUser } from "@/lib/api";
+import { getStoredUser, type AuthUser } from "@/lib/api";
+import { adminFetch, adminLogout } from "../adminApi";
 import { ADMIN_PAGES, AdminSidebar, NAV } from "../AdminSidebar";
 import { StaffPanel } from "../StaffPanel";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export default function AdminStaffPage() {
   return (
@@ -31,12 +30,7 @@ function StaffView() {
   // Only for the sidebar's pending-KYC badge.
   const loadPending = useCallback(async () => {
     try {
-      const token = getAccessToken();
-      const res = await fetch(`${API_BASE}/api/v1/admin/drivers`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) return;
-      const d = (await res.json()) as { kyc_status: string }[];
+      const d = await adminFetch<{ kyc_status: string }[]>("/api/v1/admin/drivers");
       setPending(d.filter((x) => x.kyc_status === "PENDING").length);
     } catch {
       /* badge only */
@@ -51,8 +45,8 @@ function StaffView() {
     if (id === "staff") return;
     router.push(id in ADMIN_PAGES ? ADMIN_PAGES[id] : `/admin#${id}`);
   };
-  const logout = () => {
-    clearAuthSession();
+  const logout = async () => {
+    await adminLogout();
     router.push("/login?as=staff");
   };
 

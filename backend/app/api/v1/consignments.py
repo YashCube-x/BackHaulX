@@ -6,13 +6,17 @@ import secrets
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.core.security import require_roles
+from app.core.security import (
+    create_ws_tracking_token,
+    get_optional_current_user,
+    require_roles,
+)
 from app.db.base import (
     ConsignmentStatus,
     EscrowEventType,
@@ -22,7 +26,7 @@ from app.db.base import (
 )
 from app.db.session import get_db
 from app.db.types import point_ewkt
-from app.models.logistics import Consignment, PodRecord, ReturnTrip
+from app.models.logistics import Consignment, PodRecord, ReturnTrip, TripAssignment
 from app.models.user import User
 from app.schemas.consignment import (
     ConsignmentSummary,
@@ -37,10 +41,11 @@ from app.schemas.consignment import (
     QuoteResponse,
 )
 from app.services.escrow import record_escrow_event
-from app.services.geo import encode_polyline, haversine_m
+from app.services.geo import encode_polyline, fetch_osrm_route, haversine_m
 from app.services.pricing import compute_consignment_quote
 from app.services.realtime import realtime_hub
 from app.services.state_machine import ensure_consignment_transition
+from app.services.trip_sync import recalculate_trip_after_consignment_change
 
 router = APIRouter(prefix="/consignments", tags=["Consignments"])
 
@@ -68,6 +73,7 @@ def _validate_pod_url(url: str) -> str:
 def _to_summary(item: Consignment) -> ConsignmentSummary:
     return ConsignmentSummary(
         id=item.id,
+        tracking_code=item.tracking_code,
         title=item.title,
         status=item.status,
         weight_kg=item.weight_kg,
@@ -86,13 +92,17 @@ def _to_summary(item: Consignment) -> ConsignmentSummary:
 
 @router.post("/quote", response_model=QuoteResponse)
 async def get_quote(body: QuoteRequest) -> QuoteResponse:
-    """Return instant market vs BackHaulX pooled quote (API_CONTRACTS.md 3B)."""
+    """Return instant pooled vs market quote using cached OSRM road distance."""
+    route = await fetch_osrm_route(
+        [(body.origin_lat, body.origin_lon), (body.dest_lat, body.dest_lon)]
+    )
     quote = compute_consignment_quote(
         origin_lat=body.origin_lat,
         origin_lon=body.origin_lon,
         dest_lat=body.dest_lat,
         dest_lon=body.dest_lon,
         weight_kg=body.weight_kg,
+        road_km=route.distance_km,
     )
     return QuoteResponse(
         market_rate_inr=quote.market_rate_inr,
@@ -110,12 +120,16 @@ async def create_consignment(
     db: AsyncSession = Depends(get_db),
 ) -> CreateConsignmentResponse:
     """Book a new LTL consignment and lock shipper escrow."""
+    route = await fetch_osrm_route(
+        [(body.pickup_lat, body.pickup_lon), (body.dropoff_lat, body.dropoff_lon)]
+    )
     quote = compute_consignment_quote(
         origin_lat=body.pickup_lat,
         origin_lon=body.pickup_lon,
         dest_lat=body.dropoff_lat,
         dest_lon=body.dropoff_lon,
         weight_kg=body.weight_kg,
+        road_km=route.distance_km,
     )
     consignment = Consignment(
         shipper_id=current_user.id,
@@ -155,6 +169,7 @@ async def create_consignment(
 
     return CreateConsignmentResponse(
         id=consignment.id,
+        tracking_code=consignment.tracking_code,
         status=consignment.status,
         pickup_otp=consignment.pickup_otp,
         delivery_otp=consignment.delivery_otp,
@@ -179,21 +194,49 @@ async def list_my_consignments(
 
 @router.get("/{id}/track", response_model=ConsignmentTrackResponse)
 async def track_consignment(
-    id: int,
+    id: str,
+    current_user: User | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ConsignmentTrackResponse:
-    """Public live tracking snapshot for /track/[id] (API_CONTRACTS.md 3B)."""
-    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    """Live tracking snapshot by opaque tracking_code (public) or numeric id (authorized participants)."""
+    lookup = id.strip()
+    lookup_by_numeric_id = lookup.isdigit()
+    if lookup_by_numeric_id:
+        res = await db.execute(select(Consignment).where(Consignment.id == int(lookup)))
+    else:
+        res = await db.execute(
+            select(Consignment).where(Consignment.tracking_code == lookup.upper())
+        )
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(
             404,
             "CONSIGNMENT_NOT_FOUND",
             "Consignment not found.",
-            {"consignment_id": id},
+            {"tracking_id": lookup},
         )
 
     trip_id = consignment.assigned_trip_id
+    trip: ReturnTrip | None = None
+    if trip_id is not None:
+        trip_res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
+        trip = trip_res.scalar_one_or_none()
+
+    # Prevent unauthenticated enumeration of sequential numeric consignment IDs.
+    if lookup_by_numeric_id:
+        is_authorized = current_user is not None and (
+            current_user.role == UserRole.ADMIN
+            or consignment.shipper_id == current_user.id
+            or (trip is not None and trip.driver_id == current_user.id)
+        )
+        if not is_authorized:
+            raise AppError(
+                404,
+                "CONSIGNMENT_NOT_FOUND",
+                "Consignment not found.",
+                {"tracking_id": lookup},
+            )
+
     driver_name: str | None = None
     vehicle_reg: str | None = None
     eta_minutes: int | None = None
@@ -206,38 +249,37 @@ async def track_consignment(
         ]
     )
 
-    if trip_id is not None:
-        trip_res = await db.execute(select(ReturnTrip).where(ReturnTrip.id == trip_id))
-        trip = trip_res.scalar_one_or_none()
-        if trip is not None:
-            if trip.route_polyline:
-                route_polyline = trip.route_polyline
-            eta_minutes = trip.eta_minutes or int(round(trip.baseline_duration_min or 0)) or None
-            last_lat = trip.last_lat
-            last_lon = trip.last_lon
+    if trip is not None:
+        if trip.route_polyline:
+            route_polyline = trip.route_polyline
+        eta_minutes = trip.eta_minutes or int(round(trip.baseline_duration_min or 0)) or None
+        last_lat = trip.last_lat
+        last_lon = trip.last_lon
 
-            live = await realtime_hub.get_trip_location(trip.id)
-            if live is not None:
-                last_lat = live.get("lat", last_lat)
-                last_lon = live.get("lon", last_lon)
-                if live.get("eta_minutes") is not None:
-                    eta_minutes = live["eta_minutes"]
+        live = await realtime_hub.get_trip_location(trip.id)
+        if live is not None:
+            last_lat = live.get("lat", last_lat)
+            last_lon = live.get("lon", last_lon)
+            if live.get("eta_minutes") is not None:
+                eta_minutes = live["eta_minutes"]
 
-            drv_res = await db.execute(
-                select(User)
-                .options(selectinload(User.driver_profile))
-                .where(User.id == trip.driver_id)
-            )
-            driver = drv_res.scalar_one_or_none()
-            if driver is not None:
-                driver_name = driver.name
-                if driver.driver_profile is not None:
-                    vehicle_reg = driver.driver_profile.vehicle_reg
+        drv_res = await db.execute(
+            select(User)
+            .options(selectinload(User.driver_profile))
+            .where(User.id == trip.driver_id)
+        )
+        driver = drv_res.scalar_one_or_none()
+        if driver is not None:
+            driver_name = driver.name
+            if driver.driver_profile is not None:
+                vehicle_reg = driver.driver_profile.vehicle_reg
 
     return ConsignmentTrackResponse(
         id=consignment.id,
+        tracking_code=consignment.tracking_code,
         status=consignment.status,
         trip_id=trip_id,
+        ws_token=create_ws_tracking_token(trip_id) if trip_id is not None else None,
         driver_name=driver_name,
         vehicle_reg=vehicle_reg,
         eta_minutes=eta_minutes,
@@ -251,8 +293,13 @@ async def _load_driver_consignment(
     db: AsyncSession,
     consignment_id: int,
     driver_id: int,
+    *,
+    for_update: bool = False,
 ) -> tuple[Consignment, ReturnTrip]:
-    res = await db.execute(select(Consignment).where(Consignment.id == consignment_id))
+    stmt = select(Consignment).where(Consignment.id == consignment_id)
+    if for_update and db.bind is not None and db.bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    res = await db.execute(stmt)
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(
@@ -268,9 +315,10 @@ async def _load_driver_consignment(
             "Consignment is not assigned to any trip yet.",
             {"current_status": consignment.status.value},
         )
-    trip_res = await db.execute(
-        select(ReturnTrip).where(ReturnTrip.id == consignment.assigned_trip_id)
-    )
+    trip_stmt = select(ReturnTrip).where(ReturnTrip.id == consignment.assigned_trip_id)
+    if for_update and db.bind is not None and db.bind.dialect.name == "postgresql":
+        trip_stmt = trip_stmt.with_for_update()
+    trip_res = await db.execute(trip_stmt)
     trip = trip_res.scalar_one_or_none()
     if trip is None or trip.driver_id != driver_id:
         raise AppError(
@@ -289,7 +337,7 @@ async def verify_pickup(
     db: AsyncSession = Depends(get_db),
 ) -> PickupVerifyResponse:
     """Verify 4-digit Pickup OTP and transition consignment to PICKED_UP."""
-    consignment, trip = await _load_driver_consignment(db, id, current_user.id)
+    consignment, trip = await _load_driver_consignment(db, id, current_user.id, for_update=True)
     ensure_consignment_transition(consignment.status, ConsignmentStatus.PICKED_UP)
 
     if consignment.otp_failed_attempts >= MAX_OTP_ATTEMPTS:
@@ -358,7 +406,7 @@ async def verify_delivery(
     db: AsyncSession = Depends(get_db),
 ) -> DeliverVerifyResponse:
     """Verify 4-digit Delivery OTP + e-PoD photo and settle consignment."""
-    consignment, trip = await _load_driver_consignment(db, id, current_user.id)
+    consignment, trip = await _load_driver_consignment(db, id, current_user.id, for_update=True)
     ensure_consignment_transition(consignment.status, ConsignmentStatus.DELIVERED)
 
     if consignment.otp_failed_attempts >= MAX_OTP_ATTEMPTS:
@@ -456,8 +504,11 @@ async def cancel_consignment(
     ),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str | int]:
-    """Cancel a consignment prior to pickup and record refund."""
-    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    """Cancel a consignment prior to pickup, detach TripAssignment, and record refund."""
+    stmt = select(Consignment).where(Consignment.id == id)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    res = await db.execute(stmt)
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
@@ -465,16 +516,37 @@ async def cancel_consignment(
         raise AppError(403, "FORBIDDEN", "You cannot cancel another user's consignment.")
 
     ensure_consignment_transition(consignment.status, ConsignmentStatus.CANCELLED)
+    prev_trip_id = consignment.assigned_trip_id
+    await db.execute(
+        delete(TripAssignment).where(TripAssignment.consignment_id == consignment.id)
+    )
     consignment.status = ConsignmentStatus.CANCELLED
     consignment.assigned_trip_id = None
+    consignment.settlement_status = SettlementStatus.PENDING
 
     await record_escrow_event(
         db,
         event_type=EscrowEventType.REFUND,
         amount_inr=consignment.offered_rate,
         consignment_id=consignment.id,
+        trip_id=prev_trip_id,
         user_id=consignment.shipper_id,
         idempotency_key=f"refund:consignment:{consignment.id}",
     )
+
+    if prev_trip_id is not None:
+        t_stmt = select(ReturnTrip).where(ReturnTrip.id == prev_trip_id)
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            t_stmt = t_stmt.with_for_update()
+        prev_trip = (await db.execute(t_stmt)).scalar_one_or_none()
+        if prev_trip is not None:
+            await recalculate_trip_after_consignment_change(db, prev_trip)
+
     await db.commit()
+    if prev_trip_id is not None:
+        await realtime_hub.broadcast_status_change(
+            trip_id=prev_trip_id,
+            consignment_id=consignment.id,
+            new_status=ConsignmentStatus.CANCELLED.value,
+        )
     return {"id": consignment.id, "status": ConsignmentStatus.CANCELLED.value}

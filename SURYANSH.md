@@ -6,8 +6,8 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 3 active-trip hydration & idempotent accept on `suryansh/m3-active-trip-backend`
-- **Next Up:** Merge `suryansh/contract-active-trip` first, then `suryansh/m3-active-trip-backend`, then Suyash updates Driver PWA (`DriverContext` + Accept guard).
+- **Active Phase:** Hardening pass on `suryansh/fix-long-corridor-matching` (merged `origin/main` PRs #36–#41; offloaded OR-Tools PDPTW off event loop; `<200ms` solver cap; Redis reconnect cooldown; `shipper_name` on control-tower consignments; unified `/admin` API client with 401 refresh & logout revocation)
+- **Next Up:** Merge `suryansh/contract-auth-session` first, then `suryansh/fix-long-corridor-matching`; Suyash & Monika address remaining cross-owner gaps below.
 
 ---
 
@@ -18,10 +18,30 @@
 - Contract Impact: Additive & backward-compatible (`tracking_code` + `ws_token` + V2 endpoints).
 - Action needed: Merge this contract PR first, then PR #34 (`suryansh/fix-long-corridor-matching`), then `suryansh/v2-optimizer-disputes-security`. Monika: re-test #32 and #42–#44 after backend merges.
 
+### [2026-12-10] — Modules 3, 7, 10: Async Solver Offload, `<200ms` Cap, Control Tower `shipper_name` & `/admin` Auth Refresh
+- What Changed: `backend/app/api/v1/trips.py` (`asyncio.to_thread` for `solve_pdptw_bundle`), `backend/app/services/optimizer.py` (80ms solver / 30ms LNS time limits), `backend/app/services/realtime.py` (30s Redis reconnect cooldown instead of permanent lockout), `backend/app/api/v1/admin.py` (`shipper_name` on `/admin/control-tower` consignments), `backend/tests/test_m10_m11_m12.py`, `frontend/src/app/admin/{adminApi.ts,page.tsx,driver-kyc/page.tsx,trips/page.tsx,staff/page.tsx,StaffPanel.tsx}` (unified `adminFetch` with single-flight 401 token refresh, `api.logout()` revocation, and silent 10s background polling on `/admin`). Verified `pytest -v` (`32 passed`), `npm run lint` (`0` errors), and `npm run build`.
+- Contract Impact: None (`shipper_name` is additive/optional in `/admin/control-tower` already expected by `AdminMap.tsx`).
+- Action needed: Suyash: (1) add 401 refresh retry to `uploadFile` in `frontend/src/lib/api.ts`; (2) sync `mobile/src/api/client.ts` (`useMockFallback = false`, `/auth/refresh`, `/auth/logout`, `tracking_code`) if Expo app remains in scope. Monika: add `infra/docker-compose.yml`, `.github/workflows/ci.yml` (`pytest`, `eslint`, `next build`), `e2e/` Playwright smoke suite, and Module 11/12 UIs (`/invoice`, `/hub`).
+
+### [2026-12-10] — Modules 2 & 7: Non-Enumerable `tracking_code` (`BHX-XXXXXXXX`) & Scoped `ws_token`
+- What Changed: `backend/app/models/logistics.py`, `backend/alembic/versions/0004_m2_consignment_tracking_code.py`, `backend/app/core/security.py`, `backend/app/schemas/consignment.py`, `backend/app/api/v1/{consignments,trips,admin,payments,ws}.py`, `backend/tests/{test_m4_lifecycle_otp_pod,test_m7_realtime_ws}.py` (`32 passed` in `pytest`, `alembic upgrade head` -> `0004_m2_tracking_code`).
+- Contract Impact: Adds `tracking_code` to consignment responses, `ws_token` to `GET /api/v1/consignments/{id}/track`, rejects unauthenticated numeric `{id}` on `/track` with `404 CONSIGNMENT_NOT_FOUND` (blocking ID enumeration while authenticated participants/admin retain numeric access during transition), and validates optional `?ws_token=` on `/ws/track/{trip_id}`. Proposed in `suryansh/contract-auth-session` (merge contract PR first).
+- Action needed: Suyash: see GitHub issue filed for updating `TrackWidget.tsx`, `ShipperPortalClient.tsx`, `track/[id]/page.tsx`, `useLiveTrack.ts`, `driver/trip/PageClient.tsx`, and `lib/api.ts` to use `tracking_code` + `ws_token`. Monika: run `cd backend && alembic upgrade head && pytest -q` (new migration `0004_m2_tracking_code`).
+
 ### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token`
 - What Changed: `API_CONTRACTS.md` (added `tracking_code` (`BHX-XXXXXXXX`) to consignment creation/list/tracking responses, restricted public `GET /api/v1/consignments/{id}/track` to `tracking_code` so unauthenticated numeric `{id}` returns `404`, and added `ws_token` for `/ws/track/{trip_id}?ws_token=...`); updated all 3 logs.
 - Contract Impact: Additive fields (`tracking_code`, `ws_token`); public unauthenticated numeric tracking IDs return `404` while authenticated participants retain numeric access during UI transition.
 - Action needed: Suyash: update `/track` links, `TrackWidget`, `useLiveTrack`, and `/shipper` UI to pass `tracking_code` and `ws_token`. Monika: verify non-enumerable `tracking_code` flow in E2E.
+
+### [2026-12-10] — Module 3: Tier A Pricing (LCV/ICV/HCV Benchmarks, Tapered Slabs, Profit-Aware OR-Tools)
+- What Changed: `backend/app/services/pricing.py`, `backend/app/services/optimizer.py`, `backend/app/api/v1/consignments.py`, `backend/app/api/v1/trips.py`, `backend/tests/test_m3_ortools_locking.py` (`32 passed` in `pytest`).
+- Contract Impact: None (`QuoteResponse` and `TripEconomics` schemas unchanged).
+- Action needed: None
+
+### [2026-12-10] — Modules 1–4, 7, 10–12: Corridor/direction matching, `/admin` auto-sync & backend hardening
+- What Changed: `backend/app/services/{geo,optimizer,realtime,uploads,trip_sync}.py`, `backend/app/api/v1/{auth,admin,consignments,trips,payments,uploads,bot,ws}.py`, `backend/app/core/{config,security}.py`, `backend/app/models/logistics.py`, `backend/app/schemas/auth.py`, `backend/app/main.py`, `backend/app/seed.py`, `backend/alembic/versions/0003_m3_trip_detour_km.py`, `backend/tests/*`, `frontend/src/app/admin/page.tsx` (`31 passed` in `pytest`, `eslint` + `next build` clean).
+- Contract Impact: Additive auth endpoints (`GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`) and signed/auth protection on `GET /uploads/{prefix}/{filename}` proposed in `suryansh/contract-auth-session` (merge contract PR first).
+- Action needed: Suyash: `frontend/src/app/admin/page.tsx` no longer imports `isMockMode` or `DEMO_*`, so you can delete the temporary `isMockMode()` shim in `frontend/src/lib/api.ts`. Monika: run `cd backend && alembic upgrade head && pytest -q` (new migration `0003_m3_trip_detour_km`).
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads`
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`); updated all 3 logs.

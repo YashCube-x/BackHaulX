@@ -47,9 +47,10 @@ class CreateConsignmentRequest(BaseModel):
 
 
 class CreateConsignmentResponse(BaseModel):
-    """Booking response containing generated pickup & delivery OTPs."""
+    """Booking response containing tracking_code and generated pickup & delivery OTPs."""
 
     id: int
+    tracking_code: str
     status: ConsignmentStatus
     pickup_otp: str
     delivery_otp: str
@@ -59,6 +60,7 @@ class ConsignmentSummary(BaseModel):
     """Authenticated shipper's consignment item (API_CONTRACTS.md 3B)."""
 
     id: int
+    tracking_code: str
     title: str
     status: ConsignmentStatus
     weight_kg: int
@@ -78,6 +80,7 @@ class DriverConsignmentItem(BaseModel):
     """Consignment summary returned inside driver trip match (excludes shipper OTPs)."""
 
     id: int
+    tracking_code: str
     title: str
     status: ConsignmentStatus
     weight_kg: int
@@ -95,8 +98,10 @@ class ConsignmentTrackResponse(BaseModel):
     """Public live tracking snapshot (API_CONTRACTS.md 3B)."""
 
     id: int
+    tracking_code: str
     status: ConsignmentStatus
     trip_id: int | None = None
+    ws_token: str | None = None
     driver_name: str | None = None
     vehicle_reg: str | None = None
     eta_minutes: int | None = None

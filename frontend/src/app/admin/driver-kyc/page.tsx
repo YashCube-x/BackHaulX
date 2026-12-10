@@ -4,34 +4,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Truck } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
-import { clearAuthSession, getAccessToken, getStoredUser, type AuthUser } from "@/lib/api";
+import { getStoredUser, type AuthUser } from "@/lib/api";
+import { adminFetch, adminLogout } from "../adminApi";
 import { ADMIN_PAGES, AdminSidebar, NAV } from "../AdminSidebar";
 import { DriverKycPanel, type DriverQueueItem } from "../DriverKycPanel";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-async function adminGet<T>(path: string): Promise<T> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload?.message || `Request failed (${res.status})`);
-  return payload as T;
-}
-
-async function adminSend(path: string, method: string, body: unknown): Promise<void> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const payload = await res.json().catch(() => ({}));
-    throw new Error(payload?.message || `Request failed (${res.status})`);
-  }
-}
 
 export default function AdminKycPage() {
   return (
@@ -52,8 +28,8 @@ function KycView() {
     if (id === "driver-kyc") return;
     router.push(id in ADMIN_PAGES ? ADMIN_PAGES[id] : `/admin#${id}`);
   };
-  const logout = () => {
-    clearAuthSession();
+  const logout = async () => {
+    await adminLogout();
     router.push("/login");
   };
   const [drivers, setDrivers] = useState<DriverQueueItem[]>([]);
@@ -65,7 +41,7 @@ function KycView() {
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     try {
-      setDrivers(await adminGet<DriverQueueItem[]>("/api/v1/admin/drivers"));
+      setDrivers(await adminFetch<DriverQueueItem[]>("/api/v1/admin/drivers"));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load drivers.");
@@ -81,7 +57,10 @@ function KycView() {
     setDrivers((p) => p.map((d) => (d.driver_id === driverId ? { ...d, kyc_status: status } : d)));
     setBusyKey(`kyc-${driverId}`);
     try {
-      await adminSend(`/api/v1/admin/drivers/${driverId}/kyc`, "PATCH", { status });
+      await adminFetch(`/api/v1/admin/drivers/${driverId}/kyc`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
       setNotice(`Driver #${driverId} KYC updated to ${status}.`);
     } catch (e) {
       setDrivers(previous);

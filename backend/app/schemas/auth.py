@@ -49,6 +49,18 @@ class LoginResponse(BaseModel):
     user: AuthUserSchema
 
 
+class RefreshRequest(BaseModel):
+    """Refresh token rotation request."""
+
+    refresh_token: str = Field(..., min_length=10)
+
+
+class LogoutRequest(BaseModel):
+    """Optional refresh token to revoke alongside the active access token."""
+
+    refresh_token: str | None = None
+
+
 class AdminCreateUserRequest(BaseModel):
     """Admin-only user creation request (e.g. ADMIN, HUB_STAFF, CUSTOMER)."""
 
