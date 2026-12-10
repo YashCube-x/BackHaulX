@@ -14,9 +14,9 @@
 ## Change Log (Newest First)
 
 ### [2026-12-10] — Module 12: Outbound WhatsApp / SMS Notification Service & Audit Log (Refs #61)
-- What Changed: `backend/app/core/config.py` (`notification_provider=test|console|twilio|meta`, `notification_live_enabled=False` guard, rate limit), `backend/app/models/{logistics,__init__}.py` + `backend/alembic/versions/0006_notification_logs.py` (`NotificationLog`), `backend/app/services/notifications.py` (approved template compliance, consent check, hourly rate limit, retry + failure logging, offline HTTP `MockTransport` hook), `backend/app/api/v1/{consignments,admin}.py` (booking tracking-link dispatch in test/configured mode, `GET /api/v1/admin/notifications`), `backend/tests/test_notifications.py`.
+- What Changed: `backend/app/core/config.py` (`frontend_base_url`, `notification_provider=test|console|twilio|meta`, `notification_live_enabled=False` guard, rate limit), `backend/app/models/{logistics,user,__init__}.py` + `backend/alembic/versions/0006_notification_logs.py` (`NotificationLog`, `User.notification_opt_in`), `backend/app/services/notifications.py` (`build_tracking_url` absolute links, OTP redaction in DB `payload_json` & `console` logs, user `notification_opt_in` consent enforcement, retry backoff), `backend/app/tasks.py` (`dispatch_notification_task`, `enqueue_notification`), `backend/app/api/v1/{consignments,admin}.py` (async non-blocking booking dispatch, `GET /api/v1/admin/notifications`), `backend/tests/{conftest,test_notifications}.py` (`48 passed` in `pytest`).
 - Contract Impact: Implements `GET /api/v1/admin/notifications` from Section 3E (`PR #92`); real outbound SMS/WhatsApp disabled by default.
-- Action needed: Monika: cover `/admin/notifications` and notification suppression/logging in CI/E2E after merge.
+- Action needed: Monika: run `alembic upgrade head` (`0006_notification_logs`) and cover `/admin/notifications` and notification suppression/logging in CI/E2E after merge.
 
 ### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
 - What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs

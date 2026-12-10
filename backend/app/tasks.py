@@ -2,8 +2,10 @@
 
 import asyncio
 from collections.abc import Callable, Coroutine
+import logging
 from typing import Any, TypeVar
 
+from fastapi import BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,8 +16,11 @@ from app.db.session import AsyncSessionLocal
 from app.models.logistics import Consignment, ReturnTrip
 from app.services.expiration import expire_stale_consignments
 from app.services.geo import decode_polyline, prune_corridor_consignments
+from app.services.notifications import dispatch_notification
 from app.services.state_machine import ensure_consignment_transition
 from app.worker import celery_app
+
+logger = logging.getLogger("backhaulx.tasks")
 
 _T = TypeVar("_T")
 _session_factory_override: Callable[[], AsyncSession] | None = None
@@ -116,6 +121,108 @@ def expire_stale_consignments_task(self: Any) -> dict[str, Any]:
 def proactive_corridor_match_task(self: Any) -> dict[str, Any]:
     """Scheduled task proactively tagging corridor-eligible consignments."""
     return _run_async(run_proactive_corridor_match())
+
+
+async def run_dispatch_notification(
+    *,
+    recipient: str,
+    channel: str,
+    template: str,
+    variables: dict[str, Any],
+    consignment_id: int | None = None,
+    user_id: int | None = None,
+    consent_granted: bool | None = None,
+) -> dict[str, Any]:
+    """Execute outbound notification dispatch inside an isolated async DB session."""
+    async with _open_session() as db:
+        entry = await dispatch_notification(
+            db,
+            recipient=recipient,
+            channel=channel,
+            template=template,
+            variables=variables,
+            consignment_id=consignment_id,
+            user_id=user_id,
+            consent_granted=consent_granted,
+        )
+        await db.commit()
+        return {"log_id": entry.id, "status": entry.status, "attempts": entry.attempts}
+
+
+@celery_app.task(
+    name="backhaulx.tasks.dispatch_notification",
+    bind=True,
+    max_retries=3,
+    default_retry_delay=10,
+    autoretry_for=(SQLAlchemyError, OSError),
+    retry_backoff=True,
+)
+def dispatch_notification_task(
+    self: Any,
+    *,
+    recipient: str,
+    channel: str,
+    template: str,
+    variables: dict[str, Any],
+    consignment_id: int | None = None,
+    user_id: int | None = None,
+    consent_granted: bool | None = None,
+) -> dict[str, Any]:
+    """Celery task dispatching outbound WhatsApp/SMS notifications asynchronously."""
+    return _run_async(
+        run_dispatch_notification(
+            recipient=recipient,
+            channel=channel,
+            template=template,
+            variables=variables,
+            consignment_id=consignment_id,
+            user_id=user_id,
+            consent_granted=consent_granted,
+        )
+    )
+
+
+def enqueue_notification(
+    *,
+    recipient: str,
+    channel: str,
+    template: str,
+    variables: dict[str, Any],
+    consignment_id: int | None = None,
+    user_id: int | None = None,
+    consent_granted: bool | None = None,
+    background_tasks: BackgroundTasks | None = None,
+    db: AsyncSession | None = None,
+) -> None:
+    """Enqueue notification via Celery worker (or FastAPI BackgroundTasks in eager/async mode)."""
+    payload = {
+        "recipient": recipient,
+        "channel": channel,
+        "template": template,
+        "variables": variables,
+        "consignment_id": consignment_id,
+        "user_id": user_id,
+        "consent_granted": consent_granted,
+    }
+    if not celery_app.conf.task_always_eager:
+        try:
+            dispatch_notification_task.delay(**payload)
+            return
+        except Exception as exc:
+            logger.warning("Celery notification enqueue failed, falling back to background task: %s", exc)
+
+    if background_tasks is not None:
+        if db is not None:
+            async def _bg_with_session() -> None:
+                await dispatch_notification(db, **payload)
+                await db.commit()
+
+            background_tasks.add_task(_bg_with_session)
+        else:
+            background_tasks.add_task(run_dispatch_notification, **payload)
+        return
+
+    dispatch_notification_task.delay(**payload)
 
 
 def get_worker_health() -> dict[str, Any]:

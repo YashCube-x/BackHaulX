@@ -37,9 +37,14 @@ def upgrade() -> None:
     op.create_index("ix_notification_logs_recipient", "notification_logs", ["recipient"])
     op.create_index("ix_notification_logs_status", "notification_logs", ["status"])
     op.create_index("ix_notification_logs_created_at", "notification_logs", ["created_at"])
+    op.add_column(
+        "users",
+        sa.Column("notification_opt_in", sa.Boolean(), nullable=False, server_default=sa.true()),
+    )
 
 
 def downgrade() -> None:
+    op.drop_column("users", "notification_opt_in")
     op.drop_index("ix_notification_logs_created_at", table_name="notification_logs")
     op.drop_index("ix_notification_logs_status", table_name="notification_logs")
     op.drop_index("ix_notification_logs_recipient", table_name="notification_logs")

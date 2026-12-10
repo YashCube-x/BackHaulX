@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     require_redis_in_production: bool = True
     bot_webhook_secret: str = _DEV_BOT_SECRET
     payment_webhook_secret: str = _DEV_PAYMENT_SECRET
+    frontend_base_url: str = "http://localhost:3000"
     notification_provider: str = "test"
     notification_live_enabled: bool = False
     notification_rate_limit_per_hour: int = 10
