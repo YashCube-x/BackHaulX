@@ -15,7 +15,7 @@ const COPY: Record<PublicPortal, { title: string; sub: string; role: UserRole }>
 };
 
 const field =
-  "w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-3 pl-10 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40";
+  "w-full rounded-[8px] border border-[#E2E8F0] bg-white py-3 pl-10 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40";
 
 function LoginForm() {
   const router = useRouter();
@@ -58,12 +58,13 @@ function LoginForm() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-10rem)] max-w-md flex-col justify-center px-4 py-10">
+    <div className="bg-white">
+    <div className="mx-auto flex min-h-[calc(100vh-7.5rem)] max-w-md flex-col justify-center px-4 py-10">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="rounded-2xl border border-[#E2E8F0] bg-white p-7 shadow-[0_20px_50px_-30px_rgba(17,17,17,0.35)]"
+        className="rounded-[10px] border border-[#111111]/10 bg-white p-7 shadow-[0_1px_2px_rgba(17,17,17,0.05),0_18px_40px_-24px_rgba(17,17,17,0.28)]"
       >
         {!staff && <PortalTabs value={portal} onChange={(p) => { setPortal(p); setError(null); }} />}
 
@@ -88,7 +89,7 @@ function LoginForm() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="mt-4 overflow-hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
+              className="mt-4 overflow-hidden rounded-[8px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
             >
               {error}
             </motion.p>
@@ -113,7 +114,7 @@ function LoginForm() {
             type="submit"
             whileTap={{ scale: 0.97 }}
             disabled={loading}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#111111] text-sm font-bold text-[#F5C400] disabled:opacity-60"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-[8px] bg-[#111111] text-sm font-bold text-[#F5C400] disabled:opacity-60"
           >
             {loading ? "Signing in…" : "Sign in"} <ArrowRight className="h-4 w-4" />
           </motion.button>
@@ -131,6 +132,7 @@ function LoginForm() {
           <Link href="/login?as=staff" className="hover:text-slate-600">Staff sign in</Link>
         </p>
       )}
+    </div>
     </div>
   );
 }

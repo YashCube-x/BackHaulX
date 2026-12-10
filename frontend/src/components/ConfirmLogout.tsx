@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { LogOut, TriangleAlert } from "lucide-react";
 
@@ -10,6 +11,12 @@ export function ConfirmLogout({
 }: { open: boolean; onCancel: () => void; onConfirm: () => void }) {
   const reduce = useReducedMotion();
   const cancelRef = useRef<HTMLButtonElement>(null);
+  // Portal to <body>: inside a sidebar/header stacking context the dialog would sit under map panes.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only mount gate for the portal
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -19,11 +26,13 @@ export function ConfirmLogout({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onCancel]);
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-4"
           initial={reduce ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={reduce ? undefined : { opacity: 0 }}
@@ -73,6 +82,7 @@ export function ConfirmLogout({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

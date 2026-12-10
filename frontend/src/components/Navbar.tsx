@@ -22,7 +22,10 @@ const SITE_LINKS = [
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [sessionUser, setUser] = useState<AuthUser | null>(null);
+  // On sign-in / register pages show the signed-out header, even if an old session is still stored.
+  const authPage = pathname === "/login" || pathname === "/register";
+  const user = authPage ? null : sessionUser;
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {

@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Auth pages polish, logout dialog fix, favicon
+- What Changed: frontend/src/app/(site)/login + register (white bg, consistent corners), components/SiteFooter.tsx (slim strip on auth pages), components/Navbar.tsx (signed-out header on /login and /register), components/ConfirmLogout.tsx (portal to body, fixes map overlapping the dialog), app/favicon.ico (brand truck)
+- Contract Impact: None
+- Action needed: None
+
 ### [2026-12-10] — Admin pages split, live map upgrade, logout confirm, hero spacing
 - What Changed: frontend/src/app/admin/ (AdminSidebar, TripsPanel + /admin/trips, DriverKycPanel + /admin/driver-kyc, StaffPanel + /admin/staff, AdminMap hover trip cards + 3D truck + full-screen, page.tsx); components/ConfirmLogout.tsx used in Navbar, admin sidebar, driver profile; Navbar user pill links to role home; landing hero fills viewport. Edited admin/ at Suryansh's request.
 - Contract Impact: None (uses existing /admin/control-tower, /admin/drivers, /admin/drivers/{id}/kyc, /admin/users)
