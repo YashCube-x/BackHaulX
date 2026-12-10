@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import secrets
 from typing import Any
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 
 _test_transport: httpx.AsyncBaseTransport | None = None
+_EPHEMERAL_SANDBOX_SECRET: str = secrets.token_hex(32)
 
 
 def set_razorpay_test_transport(transport: httpx.AsyncBaseTransport | None) -> None:
@@ -19,17 +21,48 @@ def set_razorpay_test_transport(transport: httpx.AsyncBaseTransport | None) -> N
     _test_transport = transport
 
 
-def _effective_key_secret(settings: Settings) -> str:
-    return (settings.razorpay_key_secret or settings.payment_webhook_secret).strip()
+def get_checkout_signing_secret(settings: Settings | None = None) -> str:
+    """Return configured Razorpay secret, or an ephemeral per-process secret in non-prod."""
+    cfg = settings or get_settings()
+    configured = cfg.razorpay_key_secret.strip()
+    if configured:
+        return configured
+    if cfg.environment.strip().lower() == "production":
+        raise AppError(
+            500,
+            "RAZORPAY_SECRET_UNCONFIGURED",
+            "RAZORPAY_KEY_SECRET must be configured in production.",
+        )
+    return _EPHEMERAL_SANDBOX_SECRET
 
 
 def _ensure_live_authorized(settings: Settings) -> None:
     mode = settings.razorpay_mode.strip().lower()
-    if mode == "live" and not settings.razorpay_live_enabled:
+    key_id = settings.razorpay_key_id.strip()
+    if mode not in {"sandbox", "live"}:
+        raise AppError(
+            422,
+            "INVALID_PAYMENT_MODE",
+            "razorpay_mode must be 'sandbox' or 'live'.",
+        )
+    if mode == "live":
+        if not settings.razorpay_live_enabled:
+            raise AppError(
+                403,
+                "LIVE_PAYMENTS_DISABLED",
+                "Live money movement is disabled. Use sandbox mode until authorized.",
+            )
+        if key_id and not key_id.startswith("rzp_live_"):
+            raise AppError(
+                403,
+                "INVALID_LIVE_KEY",
+                "Live mode requires a Razorpay live key (rzp_live_*).",
+            )
+    elif key_id and not key_id.startswith("rzp_test_"):
         raise AppError(
             403,
-            "LIVE_PAYMENTS_DISABLED",
-            "Live money movement is disabled. Use sandbox mode until authorized.",
+            "LIVE_KEY_IN_SANDBOX_BLOCKED",
+            "Sandbox mode only permits rzp_test_* keys; live keys are blocked.",
         )
 
 
@@ -101,7 +134,7 @@ def verify_razorpay_checkout_signature(
 ) -> bool:
     """Verify Razorpay checkout HMAC-SHA256 signature safely in constant time."""
     cfg = settings or get_settings()
-    expected = compute_checkout_signature(order_id, payment_id, _effective_key_secret(cfg))
+    expected = compute_checkout_signature(order_id, payment_id, get_checkout_signing_secret(cfg))
     return hmac.compare_digest(signature.strip(), expected)
 
 
@@ -117,6 +150,12 @@ async def dispatch_razorpayx_payout(
     """Execute idempotent RazorpayX sandbox payout with deterministic retry loop."""
     cfg = settings or get_settings()
     _ensure_live_authorized(cfg)
+    if simulate_failure and cfg.environment.strip().lower() != "test":
+        raise AppError(
+            403,
+            "SIMULATE_FAILURE_TEST_ONLY",
+            "simulate_failure is only permitted in test environments.",
+        )
 
     attempts = 0
     last_error: str | None = None

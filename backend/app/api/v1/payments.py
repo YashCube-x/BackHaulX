@@ -5,6 +5,7 @@ import hmac
 import json
 import time
 from typing import Any
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
@@ -14,9 +15,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import get_current_user, require_roles
-from app.db.base import EscrowEventType, SettlementStatus, UserRole
+from app.db.base import (
+    ConsignmentStatus,
+    DisputeStatus,
+    EscrowEventType,
+    SettlementStatus,
+    UserRole,
+)
 from app.db.session import get_db
-from app.models.logistics import Consignment, EscrowLedgerEntry, PodRecord, ReturnTrip
+from app.models.logistics import (
+    Consignment,
+    DisputeClaim,
+    EscrowLedgerEntry,
+    PaymentOrder,
+    PodRecord,
+    ReturnTrip,
+)
 from app.models.user import User
 from app.services.escrow import record_escrow_event
 from app.services.razorpay_client import (
@@ -243,17 +257,36 @@ async def create_checkout_order(
     current_user: User = Depends(require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """Create a sandbox Razorpay checkout order for a consignment."""
+    """Create and persist a sandbox Razorpay checkout order bound to consignment & amount."""
     res = await db.execute(select(Consignment).where(Consignment.id == body.consignment_id))
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
     if current_user.role != UserRole.ADMIN and consignment.shipper_id != current_user.id:
         raise AppError(403, "FORBIDDEN", "You can only create checkout orders for your own consignments.")
-    return await create_razorpay_order(
+    if consignment.status in {ConsignmentStatus.CANCELLED, ConsignmentStatus.EXPIRED}:
+        raise AppError(
+            409,
+            "CONSIGNMENT_NOT_PAYABLE",
+            f"Cannot create payment order for consignment in {consignment.status.value} state.",
+        )
+
+    order = await create_razorpay_order(
         consignment_id=consignment.id,
         amount_inr=consignment.offered_rate,
     )
+    db.add(
+        PaymentOrder(
+            order_id=order["order_id"],
+            consignment_id=consignment.id,
+            amount_paise=int(order["amount_paise"]),
+            currency=str(order["currency"]),
+            mode=str(order["mode"]),
+            status="CREATED",
+        )
+    )
+    await db.commit()
+    return order
 
 
 @router.post("/checkout/verify")
@@ -262,13 +295,34 @@ async def verify_checkout_payment(
     current_user: User = Depends(require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """Verify Razorpay checkout HMAC signature and record idempotent escrow lock."""
+    """Verify Razorpay checkout signature, order binding, and record single escrow lock."""
     res = await db.execute(select(Consignment).where(Consignment.id == body.consignment_id))
     consignment = res.scalar_one_or_none()
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
     if current_user.role != UserRole.ADMIN and consignment.shipper_id != current_user.id:
         raise AppError(403, "FORBIDDEN", "You cannot verify payments for another shipper.")
+
+    order_row = (
+        await db.execute(
+            select(PaymentOrder).where(PaymentOrder.order_id == body.razorpay_order_id)
+        )
+    ).scalar_one_or_none()
+    if order_row is None:
+        raise AppError(404, "PAYMENT_ORDER_NOT_FOUND", "Checkout order not found.")
+    if order_row.consignment_id != consignment.id:
+        raise AppError(
+            422,
+            "ORDER_CONSIGNMENT_MISMATCH",
+            "Payment order does not belong to this consignment.",
+        )
+    expected_paise = max(100, int(round(consignment.offered_rate * 100)))
+    if order_row.amount_paise != expected_paise:
+        raise AppError(
+            422,
+            "ORDER_AMOUNT_MISMATCH",
+            "Payment order amount does not match consignment offered rate.",
+        )
 
     if not verify_razorpay_checkout_signature(
         order_id=body.razorpay_order_id,
@@ -277,16 +331,26 @@ async def verify_checkout_payment(
     ):
         raise AppError(401, "INVALID_PAYMENT_SIGNATURE", "Invalid Razorpay checkout signature.")
 
-    entry, _ = await record_escrow_event(
+    entry, created = await record_escrow_event(
         db,
         event_type=EscrowEventType.SHIPPER_ESCROW_LOCK,
         amount_inr=consignment.offered_rate,
         consignment_id=consignment.id,
         user_id=consignment.shipper_id,
-        idempotency_key=f"razorpay-order:{body.razorpay_order_id}",
+        idempotency_key=f"escrow-lock:consignment:{consignment.id}",
         gateway_ref=body.razorpay_payment_id,
         metadata={"order_id": body.razorpay_order_id},
     )
+    if not created and entry.gateway_ref is None:
+        entry.gateway_ref = body.razorpay_payment_id
+        try:
+            meta = json.loads(entry.metadata_json or "{}")
+        except ValueError:
+            meta = {}
+        meta["order_id"] = body.razorpay_order_id
+        entry.metadata_json = json.dumps(meta)
+
+    order_row.status = "PAID"
     await db.commit()
     return {
         "verified": True,
@@ -303,6 +367,12 @@ async def retry_driver_payout(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Admin endpoint to retry sandbox RazorpayX driver payouts idempotently."""
+    if body.simulate_failure and get_settings().environment.strip().lower() != "test":
+        raise AppError(
+            403,
+            "SIMULATE_FAILURE_TEST_ONLY",
+            "simulate_failure is only permitted in test environments.",
+        )
     if body.event_type not in (EscrowEventType.DRIVER_ADVANCE_60, EscrowEventType.DRIVER_SETTLEMENT_40):
         raise AppError(
             422,
@@ -314,9 +384,72 @@ async def retry_driver_payout(
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
 
+    if consignment.settlement_status == SettlementStatus.ON_HOLD:
+        raise AppError(
+            409,
+            "SETTLEMENT_ON_HOLD",
+            "Consignment settlement is ON_HOLD due to an active dispute.",
+        )
+
+    active_dispute = (
+        await db.execute(
+            select(DisputeClaim).where(
+                DisputeClaim.consignment_id == consignment.id,
+                DisputeClaim.status.in_(
+                    [
+                        DisputeStatus.OPEN,
+                        DisputeStatus.UNDER_REVIEW,
+                        DisputeStatus.RESOLVED_REFUND,
+                    ]
+                ),
+            )
+        )
+    ).scalar_one_or_none()
+    if active_dispute is not None:
+        raise AppError(
+            409,
+            "SETTLEMENT_ON_HOLD",
+            "Cannot process driver payout while a dispute is open or refunded.",
+        )
+
+    refund_row = (
+        await db.execute(
+            select(EscrowLedgerEntry).where(
+                EscrowLedgerEntry.consignment_id == consignment.id,
+                EscrowLedgerEntry.event_type == EscrowEventType.REFUND,
+                EscrowLedgerEntry.status == "COMPLETED",
+            )
+        )
+    ).scalar_one_or_none()
+    if refund_row is not None or consignment.status in {
+        ConsignmentStatus.CANCELLED,
+        ConsignmentStatus.EXPIRED,
+    }:
+        raise AppError(
+            409,
+            "PAYOUT_BLOCKED_REFUNDED",
+            "Consignment has been cancelled, expired, or refunded; driver payout is blocked.",
+        )
+
     ratio = 0.60 if body.event_type == EscrowEventType.DRIVER_ADVANCE_60 else 0.40
     amount_inr = round(consignment.offered_rate * ratio, 2)
     idem_key = f"payout:{consignment.id}:{body.event_type.value}"
+
+    existing_payout = (
+        await db.execute(
+            select(EscrowLedgerEntry).where(
+                EscrowLedgerEntry.idempotency_key == idem_key,
+                EscrowLedgerEntry.status == "COMPLETED",
+            )
+        )
+    ).scalar_one_or_none()
+    if existing_payout is not None:
+        return {
+            "status": "duplicate_ignored",
+            "payout_id": existing_payout.gateway_ref,
+            "attempts": 0,
+            "ledger_id": existing_payout.id,
+        }
 
     result = await dispatch_razorpayx_payout(
         consignment_id=consignment.id,
@@ -331,7 +464,7 @@ async def retry_driver_payout(
             amount_inr=amount_inr,
             consignment_id=consignment.id,
             trip_id=consignment.assigned_trip_id,
-            idempotency_key=f"{idem_key}:failed:{result['attempts']}",
+            idempotency_key=f"{idem_key}:failed:{uuid4().hex[:8]}",
             status="FAILED",
             metadata={"error": result.get("error"), "attempts": result["attempts"]},
         )
