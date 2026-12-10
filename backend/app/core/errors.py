@@ -2,9 +2,12 @@
 
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core.config import get_settings
 
 
 class AppError(Exception):
@@ -37,6 +40,21 @@ def error_payload(
     }
 
 
+def _cors_headers_for_request(request: Request) -> dict[str, str]:
+    """Build CORS headers for responses emitted outside CORSMiddleware (e.g. HTTP 500)."""
+    origin = request.headers.get("origin")
+    if not origin:
+        return {}
+    allowed = get_settings().cors_origins
+    if "*" in allowed or origin in allowed:
+        return {
+            "Access-Control-Allow-Origin": origin if origin in allowed else "*",
+            "Access-Control-Allow-Credentials": "true",
+            "Vary": "Origin",
+        }
+    return {}
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach global exception handlers so every 4xx/5xx uses standard format."""
 
@@ -64,18 +82,26 @@ def register_exception_handlers(app: FastAPI) -> None:
             ),
         )
 
-    @app.exception_handler(HTTPException)
-    async def handle_http_exception(_: Request, exc: HTTPException) -> JSONResponse:
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_exception(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        headers = _cors_headers_for_request(request)
         if isinstance(exc.detail, dict) and "error_code" in exc.detail:
-            return JSONResponse(status_code=exc.status_code, content=exc.detail)
+            return JSONResponse(
+                status_code=exc.status_code,
+                content=exc.detail,
+                headers=headers,
+            )
         message = str(exc.detail) if exc.detail else "Request failed."
         return JSONResponse(
             status_code=exc.status_code,
             content=error_payload(f"HTTP_{exc.status_code}", message),
+            headers=headers,
         )
 
     @app.exception_handler(Exception)
-    async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(
             status_code=500,
             content=error_payload(
@@ -83,4 +109,5 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "An unexpected server error occurred. Please try again.",
                 {"type": type(exc).__name__},
             ),
+            headers=_cors_headers_for_request(request),
         )

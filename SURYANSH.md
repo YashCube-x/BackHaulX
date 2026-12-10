@@ -7,7 +7,7 @@
 
 ## Current Status
 - **Active Phase:** Module 10 Ops Control Tower QA fixes (`#72`–`#76`, `#28` review) on `suryansh/fix-72-76-admin-ui`
-- **Next Up:** Peer review & merge; Monika re-tests `#72`–`#76` on `main`.
+- **Next Up:** Peer review & merge; Monika re-tests `#65`–`#69` and `#72`–`#76` on `main`.
 
 ---
 
@@ -17,6 +17,11 @@
 - What Changed: `frontend/src/app/admin/AdminSidebar.tsx` (shared `AdminMobileLogoutButton` wired through `<ConfirmLogout>`), `frontend/src/app/admin/{page,trips/page,driver-kyc/page,staff/page,disputes/page}.tsx` (added `<AdminMobileLogoutButton>` to mobile headers on all subpages, fixed `/login?as=staff` logout redirect on `/admin/trips` & `/admin/driver-kyc`, added `SETTLED`/`CANCELLED`/`EXPIRED` status filter options on `/admin`), `frontend/src/app/admin/adminApi.ts` (enabled 401 token refresh even in cookie mode when `getAccessToken()` is `null`). Completed `/admin` redesign review (`#28`).
 - Contract Impact: None.
 - Action needed: Monika: re-test `#72`, `#73`, `#74`, `#75`, `#76` and close `#28` after merge.
+
+### [2026-12-10] — Backend QA Hardening: CORS on 500, Standard 404 Envelope, Windows Dual-Stack & Track/Upload Guards (Refs #65 #66 #67 #68 #69)
+- What Changed: `backend/app/core/errors.py` (switched to `starlette.exceptions.HTTPException` so unmatched 404s return `{error_code, message, details}`, added CORS headers on 500/HTTP error responses), `backend/app/services/geo.py` (loop-aware OSRM client cleanup avoiding closed-loop `RuntimeError`), `backend/app/__main__.py` + `backend/README.md` (`python -m app` dual-stack IPv4+IPv6 socket binding for Windows `localhost`), `backend/tests/test_qa_hardening.py` (verified `#65`–`#69`).
+- Contract Impact: None (aligns 404/500 responses with `API_CONTRACTS.md` §5).
+- Action needed: Monika: re-test `#65`, `#66`, `#67`, `#68`, and `#69` (`python -m app`) after merge to close.
 
 ### [2026-12-10] — Contract PR Update: Sandbox Payments, Worker Health & Notifications (Refs #57 #59 #61)
 - What Changed: `API_CONTRACTS.md` (added Section 3E covering Razorpay sandbox checkout/payout retry endpoints, `/admin/worker-health`, and `/admin/notifications`); updated all 3 logs.

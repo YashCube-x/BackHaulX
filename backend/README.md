@@ -37,7 +37,10 @@ Seeded accounts (password: `BackHaulX@2026`):
 
 ```bash
 cd backend
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# Dual-stack IPv4+IPv6 (recommended on Windows so http://localhost:8000 answers in <5ms without ::1 timeout):
+python -m app
+# Or with auto-reload:
+uvicorn app.main:app --reload --host :: --port 8000
 ```
 
 OpenAPI docs: `http://localhost:8000/docs` and `http://localhost:8000/openapi.json`.
