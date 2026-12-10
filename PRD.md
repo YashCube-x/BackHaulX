@@ -34,7 +34,7 @@
 | **Real-Time & Async** | Redis (Geo + Sessions + Locks), Celery / Background Workers, WebSockets | Suryansh |
 | **Ops Control Tower Web** | Next.js (`/admin` routes), Tailwind CSS, Leaflet | Suryansh |
 | **Customer & Seller Web** | Next.js (`/`, `/shipper`, `/track/[id]`), TypeScript, Tailwind CSS, Leaflet | Suyash |
-| **Driver Mobile App** | React Native (Expo) + TypeScript + Expo Location/Camera | Suyash |
+| **Driver App** | V1: Next.js PWA (`/driver`). Phase 2 (deferred): React Native (Expo) + TypeScript + Expo Location/Camera (`mobile/`) | Suyash |
 | **Optional Extensions** | Micro-Hub PWA (`/hub`), Telegram/WhatsApp Fallback Bot | Monika (PWA) / Suryansh (Bot) |
 | **QA & Infra** | Playwright E2E, docker-compose, GitHub Actions CI | Monika |
 
@@ -44,7 +44,7 @@
 
 1. **MSME Seller / Factory Owner (Web Portal):** Posts LTL loads, compares pooled vs market rates, tracks shipments, downloads GST/trip invoices.
 2. **End Customer / Shipper (Responsive Web / Mobile Web):** Quick parcel booking, live map tracking (`/track/[id]`), OTP verification.
-3. **Return-Trip Truck Driver (React Native Expo App):** Broadcasts empty return route, receives profit-breakdown detour offers, streams live GPS, verifies geofenced Pickup/Drop OTP + e-PoD photo.
+3. **Return-Trip Truck Driver (Driver PWA `/driver` in V1; Expo app deferred to Phase 2):** Broadcasts empty return route, receives profit-breakdown detour offers, streams live GPS, verifies geofenced Pickup/Drop OTP + e-PoD photo.
 4. **Operations Admin (Control Tower Web `/admin`):** Monitors active corridors, PostGIS buffers, OR-Tools bundles, driver KYC approvals, and handles manual overrides/disputes.
 5. **Micro-Hub / Highway Partner (Phase 3 PWA `/hub`):** Highway dhaba/fuel-station agent for daytime parcel drop-off/handover when heavy trucks face city no-entry restrictions.
 
@@ -69,4 +69,4 @@ CREATED ──► CORRIDOR_MATCHED ──► ASSIGNED ──► PICKED_UP ──
 
 - **City No-Entry Hours:** Highway trucks pick up from bypass/highway nodes during daytime or use Phase 3 Micro-Hubs.
 - **Cold-Start Corridor:** Initial launch focuses on **one high-density industrial corridor** (e.g., Agra ➔ Kanpur NH-19) before expanding.
-- **No-App Friction Fallback:** While the primary driver interface is the **React Native Expo Driver App**, an optional lightweight bot webhook remains a fallback channel for low-spec phones.
+- **No-App Friction Fallback:** While the primary driver interface is the **Driver PWA (`/driver`)** (the Expo app in `mobile/` is deferred to Phase 2), an optional lightweight bot webhook remains a fallback channel for low-spec phones.

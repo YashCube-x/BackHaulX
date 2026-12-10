@@ -45,10 +45,11 @@ All work is divided into **12 non-overlapping modules** across **3 Delivery Phas
 - **Features:** Redis `GEOADD` live truck location ingestion (`POST /api/v1/trips/{id}/location`), WebSocket broadcast channel (`/ws/track/{trip_id}`), ETA recalculation, and connection heartbeat/reconnect handling.
 - **Testing:** WebSocket integration test verifying GPS coordinates pushed by driver stream to connected tracking clients within `<500ms`.
 
-### Module 8: Driver Partner Mobile App (React Native / Expo)
+### Module 8: Driver Partner App — PWA (`/driver`) is the V1 client; Expo `mobile/` deferred to Phase 2
 - **Owner:** Suyash
 - **Features:** Driver login & KYC upload screen; "Broadcast Empty Return Trip" form (origin, destination, capacity, deadline); interactive Detour Offer Card (gross billing, detour km, net profit, `[Accept]` / `[Decline]`); background GPS location streamer; in-app Google Maps deep-link launcher; Geofenced OTP + Camera e-PoD upload screen; Driver Earnings Ledger.
-- **Testing:** Expo Android APK build verification; mock GPS stream test; OTP + camera upload flow against staging API.
+- **Status (2026-12-10):** V1 ships as the Driver PWA (`/driver/*`); the Expo `mobile/` app is deferred to Phase 2 (its API client already tracks the live contract). See issue #55.
+- **Testing:** PWA: lint + build + browser flow (KYC, match, accept, OTP, e-PoD). Phase 2 Expo: Android APK build verification; mock GPS stream test; OTP + camera upload flow against staging API.
 
 ### Module 9: Public Live Tracking Web Page (`/track/[id]`)
 - **Owner:** Suyash

@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
+- What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs
+- Contract Impact: None
+- Action needed: Suryansh and Monika: review/approve this shared-docs PR (it needs a second developer's approval)
+
 ### [2026-12-10] — Background Workers: Celery + Beat Scheduling & Worker Health (Refs #57)
 - What Changed: `backend/requirements.txt` (`celery`), `backend/app/core/config.py` (Celery broker/result/interval settings with `memory://` eager test fallback), `backend/app/worker.py` (`create_celery_app`, Beat schedules for expiration sweep & proactive corridor matching, `task_acks_late`), `backend/app/tasks.py` (`expire_stale_consignments_task`, `proactive_corridor_match_task` with exponential autoretry, `get_worker_health`), `backend/app/api/v1/admin.py` (`GET /api/v1/admin/worker-health`), `backend/tests/test_celery_tasks.py`.
 - Contract Impact: Implements `GET /api/v1/admin/worker-health` from Section 3E (`PR #92`).
@@ -82,7 +87,6 @@
 - What Changed: `backend/app/services/{geo,optimizer,realtime,uploads,trip_sync}.py`, `backend/app/api/v1/{auth,admin,consignments,trips,payments,uploads,bot,ws}.py`, `backend/app/core/{config,security}.py`, `backend/app/models/logistics.py`, `backend/app/schemas/auth.py`, `backend/app/main.py`, `backend/app/seed.py`, `backend/alembic/versions/0003_m3_trip_detour_km.py`, `backend/tests/*`, `frontend/src/app/admin/page.tsx` (`31 passed` in `pytest`, `eslint` + `next build` clean).
 - Contract Impact: Additive auth endpoints (`GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`) and signed/auth protection on `GET /uploads/{prefix}/{filename}` proposed in `suryansh/contract-auth-session` (merge contract PR first).
 - Action needed: Suyash: `frontend/src/app/admin/page.tsx` no longer imports `isMockMode` or `DEMO_*`, so you can delete the temporary `isMockMode()` shim in `frontend/src/lib/api.ts`. Monika: run `cd backend && alembic upgrade head && pytest -q` (new migration `0003_m3_trip_detour_km`).
->>>>>>> origin/main
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads`
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`); updated all 3 logs.
