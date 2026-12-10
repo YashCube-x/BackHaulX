@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Module 6: e-PoD photo on Shipper Portal (Fixes #103)
+- What Changed: frontend/src/lib/api.ts (`pod_photo_url?` on ConsignmentSummary, `assetUrl()` helper), frontend/src/components/shipper/LoadActions.tsx ("View e-PoD photo" link on DELIVERED/SETTLED loads, hidden when field absent)
+- Contract Impact: Consumes additive `pod_photo_url` from contract PR #101 / backend PR #102 (both still open; UI is a no-op until they merge)
+- Action needed: Suryansh: merge #101/#102; Monika: after merge, check a delivered load shows the photo link
+
 ### [2026-12-10] — Issues #44/#56: cookie-mode end-to-end verified against backend PR #48; 3 fixes
 - What Changed: frontend/src/lib/api.ts only. (1) Cookie mode no longer writes access/refresh tokens to localStorage (user profile only). (2) In cookie mode `getAccessToken()` drops any stale Bearer token left from Bearer mode: the backend prefers the Authorization header over the cookie, so a stale token made every request 401 even with a valid HttpOnly cookie (reproduced in the browser). (3) `/auth/refresh` in cookie mode is sent with no body (`{}` returned 422 `refresh_token: Field required`).
 - Verified (backend PR #48 on SQLite :8100 + frontend `NEXT_PUBLIC_AUTH_MODE=cookie`, Chromium): login sets 3 cookies + CORS credentials; no tokens in localStorage; shipper dashboard + `/disputes/my` 200 via cookie; page reload keeps session; POST without `X-CSRF-Token` → 403 CSRF_FAILED, with it passes; cookie refresh 200; logout then `/auth/me` 401. Bearer mode (default) untouched.

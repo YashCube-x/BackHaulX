@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Box, FlagTriangleRight, Lock, Star, X } from "lucide-react";
+import { Box, Camera, FlagTriangleRight, Lock, Star, X } from "lucide-react";
 import {
   ApiError,
   api,
+  assetUrl,
   type ConsignmentSummary,
   type Dispute,
   type DisputeReason,
@@ -60,7 +61,9 @@ export function LoadActions({
   const hasSize = item.volume_cbm != null && item.volume_cbm > 0;
   const hasCategory = item.cargo_category && item.cargo_category !== "GENERAL";
 
-  if (!hasSize && !hasCategory && !latest && !canDispute && !canRate) return null;
+  const podUrl = RATEABLE.has(item.status) ? item.pod_photo_url : null;
+
+  if (!hasSize && !hasCategory && !podUrl && !latest && !canDispute && !canRate) return null;
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E2E8F0] pt-3">
@@ -84,6 +87,16 @@ export function LoadActions({
       )}
 
       <span className="ml-auto flex items-center gap-2">
+        {podUrl && (
+          <a
+            href={assetUrl(podUrl)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center gap-1 rounded-[5px] border border-[#E2E8F0] px-2.5 text-xs font-bold hover:bg-[#FAFAF7]"
+          >
+            <Camera className="h-3.5 w-3.5" /> View e-PoD photo
+          </a>
+        )}
         {canRate && <RateWidget id={item.id} onDone={() => { setRated(true); onChanged(); }} onAlready={() => setRated(true)} />}
         {canDispute && (
           <button
