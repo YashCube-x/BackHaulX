@@ -51,12 +51,13 @@ function RegisterForm() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-10rem)] max-w-lg flex-col justify-center px-4 py-12">
+    <div className="bg-white">
+    <div className="mx-auto flex min-h-[calc(100vh-7.5rem)] max-w-lg flex-col justify-center px-4 py-12">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-[0_20px_50px_-30px_rgba(17,17,17,0.35)]"
+        className="rounded-[10px] border border-[#111111]/10 bg-white p-8 shadow-[0_1px_2px_rgba(17,17,17,0.05),0_18px_40px_-24px_rgba(17,17,17,0.28)]"
       >
         <PortalTabs value={portal} onChange={setPortal} />
         <div className="mb-6 mt-6">
@@ -69,7 +70,7 @@ function RegisterForm() {
         </div>
 
         {error && (
-          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
+          <div className="mb-4 rounded-[8px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
             {error}
           </div>
         )}
@@ -91,7 +92,7 @@ function RegisterForm() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., Agra Leather Exports Pvt Ltd"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
+                className="w-full rounded-[8px] border border-[#E2E8F0] bg-white py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
               />
             </div>
           </div>
@@ -113,7 +114,7 @@ function RegisterForm() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 9876543210"
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
+                  className="w-full rounded-[8px] border border-[#E2E8F0] bg-white py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
                 />
               </div>
             </div>
@@ -134,7 +135,7 @@ function RegisterForm() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="dispatch@company.in"
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
+                  className="w-full rounded-[8px] border border-[#E2E8F0] bg-white py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
                 />
               </div>
             </div>
@@ -157,7 +158,7 @@ function RegisterForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
+                className="w-full rounded-[8px] border border-[#E2E8F0] bg-white py-2.5 pl-9 pr-3 text-sm text-[#111111] placeholder:text-slate-400 focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
               />
             </div>
           </div>
@@ -165,7 +166,7 @@ function RegisterForm() {
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#F5C400] px-4 py-3 text-sm font-bold text-[#111111] shadow-xs transition-colors hover:bg-[#E6B800] disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#F5C400] px-4 py-3 text-sm font-bold text-[#111111] shadow-xs transition-colors hover:bg-[#E6B800] disabled:opacity-60"
           >
             {loading ? "Creating account..." : "Create Account"}
             <ArrowRight className="h-4 w-4" />
@@ -182,6 +183,7 @@ function RegisterForm() {
           </Link>
         </p>
       </motion.div>
+    </div>
     </div>
   );
 }

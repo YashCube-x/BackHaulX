@@ -23,6 +23,38 @@ const COMPANY = [
 export function SiteFooter() {
   const path = usePathname();
   const landing = path === "/";
+  const authPage = path === "/login" || path === "/register";
+
+  if (authPage) {
+    return (
+      <footer className="relative bg-[#111111] text-[#FAFAF7]">
+        <div aria-hidden className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#F5C400] to-transparent" />
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 text-[11px] sm:px-6">
+          <Link href="/" className="inline-flex items-center gap-2 font-extrabold tracking-tight">
+            <span className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-[#F5C400] text-[#111111]">
+              <Truck className="h-3.5 w-3.5 stroke-[2.5]" />
+            </span>
+            <span className="text-sm">
+              BackHaul<span className="ml-0.5 rounded bg-[#F5C400] px-1 text-[11px] font-black text-[#111111]">X</span>
+            </span>
+          </Link>
+          <p className="hidden items-center gap-2 text-white/55 md:flex">
+            <span className="h-1 w-1 rounded-full bg-[#F5C400]" />
+            Geofenced OTP
+            <span className="h-1 w-1 rounded-full bg-[#F5C400]" />
+            e-PoD
+            <span className="h-1 w-1 rounded-full bg-[#F5C400]" />
+            15 km corridor
+          </p>
+          <p className="flex items-center gap-3 text-white/50">
+            <span>Privacy</span>
+            <span>Terms</span>
+            <span>© {new Date().getFullYear()} BackHaulX</span>
+          </p>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="bg-[#111111] text-[#FAFAF7]">
