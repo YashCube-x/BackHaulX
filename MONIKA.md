@@ -8,14 +8,20 @@
 ---
 
 ## Current Status
-- **Active Phase:** GitHub Actions CI workflow (`.github/workflows/ci.yml`) added for issue #53; PR open.
+- **Active Phase:** Module 12 Micro-Hub PWA (`/hub`) rebased on `main` & verified against real backend (`alembic upgrade head` + `app.seed` + `uvicorn` + `next start`); PR #82 open.
 - **Next Up:**
-  1. `e2e/` Playwright suite (#54) + CI E2E job.
-  2. Module 12 UI `/hub` (#50), Module 11 UI `/invoice` (#51), `infra/docker-compose.yml` (#52).
+  1. Module 11 GST / Trip Invoice UI (`/invoice`, PR #83) real-backend verification.
+  2. `infra/docker-compose.yml` (PR #84).
+  3. `e2e/` Playwright suite (PR #87).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 12: Micro-Hub Partner PWA (/hub) (Refs #50)
+- What Changed: `frontend/src/app/hub/page.tsx`, `frontend/src/app/hub/HubClient.tsx`, `frontend/src/app/hub/hubApi.ts`, `MONIKA.md` — added `/hub` gated by `RoleGate` (`HUB_STAFF`, `ADMIN`), QR/barcode scanner (`BarcodeDetector`) with manual ID / `BHX-XXXXXXXX` fallback, `SCAN_IN`/`SCAN_OUT` with double-submit guard, optional GPS & notes, scan history view, and `ConfirmLogout`.
+- Contract Impact: Uses existing `POST /api/v1/hub/scans`, `GET /api/v1/hub/scans/{consignment_id}`, and `GET /api/v1/consignments/{id}/track`.
+- Action needed: Suryansh / Suyash: review PR #82 (`Refs #50`). Real-backend verification passed on `origin/main` (`5559d04`) with `alembic upgrade head` (`0005_v2_features`) + `python -m app.seed` + `uvicorn` + `next start` (`375x812` & `1440x900`: `HUB_STAFF` login -> `BHX-` lookup -> `201 SCAN_IN` -> `200` scan history -> `404` invalid consignment alert, 0 overflow, 0 errors).
 
 ### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
 - What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs
