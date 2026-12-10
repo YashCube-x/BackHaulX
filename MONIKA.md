@@ -8,15 +8,18 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 12 Micro-Hub PWA (`/hub`) rebased on `main` & verified against real backend (`alembic upgrade head` + `app.seed` + `uvicorn` + `next start`); PR #82 open.
+- **Active Phase:** Module 11 GST / Trip Invoice UI (`/invoice`, `/invoice/[id]`) rebased on `origin/main` & verified against real backend (`alembic upgrade head` + `app.seed` + `uvicorn` + `next start`); PR #82 (`/hub`) merged & `#50` closed; PR #83 open.
 - **Next Up:**
-  1. Module 11 GST / Trip Invoice UI (`/invoice`, PR #83) real-backend verification.
-  2. `infra/docker-compose.yml` (PR #84).
-  3. `e2e/` Playwright suite (PR #87).
+  1. Merge PR #83 (`/invoice`), rebase/merge PR #84 (`infra/`) and PR #87 (`e2e/`).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 11: GST / Trip Invoice UI & PDF Export (Refs #51)
+- What Changed: `frontend/src/components/invoice/invoiceApi.ts`, `frontend/src/components/invoice/InvoiceView.tsx`, `frontend/src/app/invoice/page.tsx`, `frontend/src/app/invoice/[id]/page.tsx`, `MONIKA.md` — added `/invoice` & `/invoice/[id]` gated by `RoleGate` (`SELLER`, `CUSTOMER`, `DRIVER`, `ADMIN`), displaying backend-returned GST/SAC `996511`/savings totals, signed `pod_photo_url`, `@media print` / `window.print()` PDF export, and `403`/`404`/network error states, with single-flight 401 token refresh and cookie/CSRF handling matching `api.ts`.
+- Contract Impact: Uses existing `GET /api/v1/payments/consignments/{id}/invoice` and `POST /api/v1/auth/refresh`.
+- Action needed: Suyash: consider exporting `request()` from `frontend/src/lib/api.ts` in a follow-up. Suryansh / Suyash: ready to merge PR #83 (`Refs #51`). Real-backend verification complete (`alembic upgrade head` + `app.seed` + `uvicorn` + `next start` across `375x812` & `1440x900`).
 
 ### [2026-12-10] — Module 12: Micro-Hub Partner PWA (/hub) (Refs #50)
 - What Changed: `frontend/src/app/hub/page.tsx`, `frontend/src/app/hub/HubClient.tsx`, `frontend/src/app/hub/hubApi.ts`, `MONIKA.md` — added `/hub` gated by `RoleGate` (`HUB_STAFF`, `ADMIN`), QR/barcode scanner (`BarcodeDetector`) with manual ID / `BHX-XXXXXXXX` fallback (`api.trackConsignment`), `SCAN_IN`/`SCAN_OUT` with double-submit guard, optional GPS & notes, scan history view, `ConfirmLogout`, and single-flight 401 token refresh + cookie/CSRF support matching `api.ts` (`request()` in `api.ts` is unexported).
