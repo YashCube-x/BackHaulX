@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: Sandbox Payments, Worker Health & Notifications (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added Section 3E: `/payments/checkout/{order,verify}`, `/payments/payouts/{id}/retry`, `/admin/worker-health`, `/admin/notifications`); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible; existing Shipper/Driver flows unchanged.
+- Action needed: None required immediately; optional future Shipper checkout modal can wire `/payments/checkout/{order,verify}`.
+
 ### [2026-12-10] — Contract PR Update: EXPIRED Consignment Lifecycle & Expiration Sweep (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `EXPIRED` to `ConsignmentStatus` and `POST /api/v1/admin/consignments/expire-stale`); updated all 3 logs.
 - Contract Impact: Additive enum (`EXPIRED`) and admin sweep endpoint; matches `StatusBadge.tsx` in PR #86.
