@@ -26,6 +26,11 @@
 - Contract Impact: None
 - Action needed: Suryansh: confirm cookie/CORS settings for prod (single origin vs SameSite=None) and merge #48; Monika: add cookie-mode login/refresh/logout case to e2e after #48; Team: approve deferring mobile/ so Suyash can open the shared-docs PR
 
+### [2026-12-10] — Contract PR Update: V2 Volumetric/Cargo, Curfews, Disputes/Ratings & Cookie/Geofence Security (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `CargoCategory`, `DisputeReason`, `DisputeStatus`, `SettlementStatus.ON_HOLD`, volumetric/cargo fields on consignments/drivers/trips, `POST /api/v1/disputes`, `GET /api/v1/disputes/my`, `POST /api/v1/consignments/{id}/rate`, `/admin/disputes`, `/admin/audit-logs`, `/admin/consignments/{id}/geofence-override`, optional `override_code`, and `X-Auth-Mode: cookie` + `X-CSRF-Token`); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible; matches Suyash's PR #46 and Suryansh's `suryansh/v2-optimizer-disputes-security`.
+- Action needed: Merge this contract PR first, then PR #34 and `suryansh/v2-optimizer-disputes-security`.
+
 ### [2026-12-10] — Issues #42/#43/#44: volumetric cargo, disputes + ratings, cookie auth, geofence override
 - What Changed: frontend/src/lib/api.ts (cargo/volume types, disputes + rate endpoints, optional cookie/CSRF mode via NEXT_PUBLIC_AUTH_MODE=cookie, uploadFile 401 refresh, override_code); components/shipper/{CargoFields,LoadActions}.tsx + ShipperPortalClient.tsx; app/driver (KYC capacity_cbm, trip match volume + curfew toggle, RouteNotices, OtpSheet geofence override); mobile/src/api/client.ts (live API by default, refresh/logout/me, tracking_code type)
 - Contract Impact: Uses endpoints from branch suryansh/v2-optimizer-disputes-security (POST /disputes, GET /disputes/my, POST /consignments/{id}/rate, volume_cbm/cargo_category, override_code). They are NOT in API_CONTRACTS.md on main yet
@@ -60,6 +65,11 @@
 - What Changed: frontend/src/lib/api.ts (single-flight refresh on 401, api.logout), components/Navbar.tsx, app/driver/profile/PageClient.tsx
 - Contract Impact: Uses /auth/refresh and /auth/logout per API_CONTRACTS.md; 404/405 treated as unavailable
 - Action needed: Suryansh: merge backend for /auth/me, /auth/refresh, /auth/logout
+
+### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token` (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `tracking_code` `BHX-XXXXXXXX` on consignments + `ws_token` on `/consignments/{id}/track` and `/ws/track/{trip_id}?ws_token=...`; unauthenticated numeric tracking `{id}` now returns `404`).
+- Contract Impact: Additive fields `tracking_code` & `ws_token`; public tracking URLs must use `tracking_code`.
+- Action needed: Suyash: update `TrackWidget.tsx`, `ShipperPortalClient.tsx`, `track/[id]/page.tsx`, `useLiveTrack.ts`, `driver/trip/PageClient.tsx`, and `lib/api.ts` (completed in PR #38). Monika: cover `tracking_code` in `/track` E2E.
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).
