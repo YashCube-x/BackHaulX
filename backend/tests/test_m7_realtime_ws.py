@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token, create_ws_tracking_token, hash_password
 from app.db.base import ConsignmentStatus, KycStatus, SettlementStatus, TripStatus, UserRole
 from app.db.session import get_db
 from app.main import app
@@ -31,6 +31,22 @@ async def test_websocket_receives_location_and_status_events(
         password_hash=hash_password("Pass@123"),
         role=UserRole.SELLER,
     )
+    outsider = User(
+        name="WS Outsider",
+        phone="+91 98222 55555",
+        phone_normalized="+919822255555",
+        email="ws-outsider@backhaulx.in",
+        password_hash=hash_password("Pass@123"),
+        role=UserRole.SELLER,
+    )
+    admin = User(
+        name="WS Admin",
+        phone="+91 98333 66666",
+        phone_normalized="+919833366666",
+        email="ws-admin@backhaulx.in",
+        password_hash=hash_password("Pass@123"),
+        role=UserRole.ADMIN,
+    )
     driver = User(
         name="WS Driver",
         phone="+91 98765 44444",
@@ -39,7 +55,7 @@ async def test_websocket_receives_location_and_status_events(
         password_hash=hash_password("Pass@123"),
         role=UserRole.DRIVER,
     )
-    db_session.add_all([seller, driver])
+    db_session.add_all([seller, outsider, admin, driver])
     await db_session.flush()
     db_session.add(
         DriverProfile(
@@ -93,7 +109,13 @@ async def test_websocket_receives_location_and_status_events(
     db_session.add(consignment)
     await db_session.commit()
 
+    await realtime_hub.clear_trip_location(trip.id)
+
     driver_token = create_access_token(driver.id, driver.role)
+    seller_token = create_access_token(seller.id, seller.role)
+    outsider_token = create_access_token(outsider.id, outsider.role)
+    admin_token = create_access_token(admin.id, admin.role)
+    other_trip_ws_token = create_ws_tracking_token(trip.id + 999)
 
     async def _override_get_db():
         yield db_session
@@ -101,7 +123,48 @@ async def test_websocket_receives_location_and_status_events(
     app.dependency_overrides[get_db] = _override_get_db
     try:
         with TestClient(app) as sync_client:
-            with sync_client.websocket_connect(f"/ws/track/{trip.id}") as ws:
+            # #97: Unauthenticated, wrong-trip ws_token, and unrelated user JWT must be rejected
+            with pytest.raises(Exception):
+                with sync_client.websocket_connect(f"/ws/track/{trip.id}"):
+                    pass
+
+            with pytest.raises(Exception):
+                with sync_client.websocket_connect(
+                    f"/ws/track/{trip.id}?ws_token={other_trip_ws_token}"
+                ):
+                    pass
+
+            with pytest.raises(Exception):
+                with sync_client.websocket_connect(
+                    f"/ws/track/{trip.id}?token={outsider_token}"
+                ):
+                    pass
+
+            # Cross-origin cookie JWT must be rejected
+            with pytest.raises(Exception):
+                with sync_client.websocket_connect(
+                    f"/ws/track/{trip.id}",
+                    cookies={"bhx_access_token": seller_token},
+                    headers={"origin": "https://evil.example.com"},
+                ):
+                    pass
+
+            # Shipper of a consignment on the trip and ADMIN are allowed via JWT
+            with sync_client.websocket_connect(
+                f"/ws/track/{trip.id}?token={seller_token}"
+            ) as ws_seller:
+                ws_seller.send_text("ping")
+                assert ws_seller.receive_text() == "pong"
+
+            with sync_client.websocket_connect(
+                f"/ws/track/{trip.id}?token={admin_token}"
+            ) as ws_admin:
+                ws_admin.send_text("ping")
+                assert ws_admin.receive_text() == "pong"
+
+            with sync_client.websocket_connect(
+                f"/ws/track/{trip.id}?token={driver_token}"
+            ) as ws:
                 ws.send_text("ping")
                 assert ws.receive_text() == "pong"
 

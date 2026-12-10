@@ -76,6 +76,17 @@ class RealtimeHub:
         self._redis_retry_after = 0.0
         self._memory_geo.clear()
 
+    async def clear_trip_location(self, trip_id: int) -> None:
+        """Remove cached GPS location for a trip from memory and Redis."""
+        self._memory_geo.pop(trip_id, None)
+        client = await self.get_redis()
+        if client is not None:
+            try:
+                await client.zrem(REDIS_GEO_KEY, str(trip_id))
+                await client.delete(f"{REDIS_META_PREFIX}{trip_id}")
+            except Exception:
+                pass
+
     async def set_trip_location(
         self,
         *,
