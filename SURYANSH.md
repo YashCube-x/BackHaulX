@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: V2 Volumetric/Cargo, Curfews, Disputes/Ratings & Cookie/Geofence Security
+- What Changed: `API_CONTRACTS.md` (added `CargoCategory`, `DisputeReason`, `DisputeStatus`, `SettlementStatus.ON_HOLD`, `length_cm`/`width_cm`/`height_cm`/`volume_cbm`/`cargo_category` on consignments, `capacity_cbm`/`reliability_score` on drivers, `vehicle_capacity_cbm`/`allowed_cargo_categories`/`enforce_curfew_windows` on `/trips/match`, `POST /api/v1/disputes`, `GET /api/v1/disputes/my`, `POST /api/v1/consignments/{id}/rate`, `/admin/disputes`, `/admin/audit-logs`, `/admin/consignments/{id}/geofence-override`, optional `override_code` on pickup/deliver verify, and `X-Auth-Mode: cookie` + `X-CSRF-Token`); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible (`tracking_code` + `ws_token` + V2 endpoints).
+- Action needed: Merge this contract PR first, then PR #34 (`suryansh/fix-long-corridor-matching`), then `suryansh/v2-optimizer-disputes-security`. Monika: re-test #32 and #42–#44 after backend merges.
+
 ### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token`
 - What Changed: `API_CONTRACTS.md` (added `tracking_code` (`BHX-XXXXXXXX`) to consignment creation/list/tracking responses, restricted public `GET /api/v1/consignments/{id}/track` to `tracking_code` so unauthenticated numeric `{id}` returns `404`, and added `ws_token` for `/ws/track/{trip_id}?ws_token=...`); updated all 3 logs.
 - Contract Impact: Additive fields (`tracking_code`, `ws_token`); public unauthenticated numeric tracking IDs return `404` while authenticated participants retain numeric access during UI transition.

@@ -19,6 +19,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: V2 Volumetric/Cargo, Curfews, Disputes/Ratings & Cookie/Geofence Security (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added V2 volumetric/cargo fields, city curfew flags, `/disputes`, `/consignments/{id}/rate`, `/admin/disputes`, `/admin/audit-logs`, `/admin/consignments/{id}/geofence-override`, `override_code`, and `X-Auth-Mode: cookie`); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible; covers Suyash's PR #46 and Suryansh's `suryansh/v2-optimizer-disputes-security`.
+- Action needed: Monika: verify #32, #42, #43, #44 and `/admin/disputes` in E2E after backend PRs merge, and run `alembic upgrade head` (`0005_v2_features`).
+
 ### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `tracking_code` `BHX-XXXXXXXX` + `ws_token` on tracking endpoints; unauthenticated numeric ID lookups on `/track` return `404`).
 - Contract Impact: Additive `tracking_code` and `ws_token` fields; public tracking tests must use `tracking_code`.

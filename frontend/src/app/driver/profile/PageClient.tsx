@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { Rise, Stack, Switch } from "@/components/driver/ui";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ConfirmLogout } from "@/components/ConfirmLogout";
 import { Download, LogOut } from "lucide-react";
-import { clearAuthSession } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useSessionUser } from "@/lib/useSessionUser";
 import { useDriver } from "@/components/driver/DriverContext";
 
@@ -17,6 +19,8 @@ export default function ProfilePage() {
   const user = useSessionUser();
   const name = user?.name ?? "Driver";
   const kyc = user?.kyc_status ?? "PENDING";
+  const router = useRouter();
+  const [confirmOut, setConfirmOut] = useState(false);
   const [installEvt, setInstallEvt] = useState<InstallEvent | null>(null);
 
   useEffect(() => {
@@ -58,13 +62,22 @@ export default function ProfilePage() {
         </button>
       )}
 
-      <Link
-        href="/login"
-        onClick={() => clearAuthSession()}
+      <button
+        type="button"
+        onClick={() => setConfirmOut(true)}
         className="flex h-12 items-center justify-center gap-2 rounded-lg border border-[#111111] text-sm font-bold"
       >
         <LogOut className="h-4 w-4" /> Log out
-      </Link>
+      </button>
+      <ConfirmLogout
+        open={confirmOut}
+        onCancel={() => setConfirmOut(false)}
+        onConfirm={() => {
+          setConfirmOut(false);
+          void api.logout();
+          router.push("/login");
+        }}
+      />
     </Stack>
   );
 }

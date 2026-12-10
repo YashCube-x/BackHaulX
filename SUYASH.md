@@ -13,10 +13,50 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: V2 Volumetric/Cargo, Curfews, Disputes/Ratings & Cookie/Geofence Security (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `CargoCategory`, `DisputeReason`, `DisputeStatus`, `SettlementStatus.ON_HOLD`, volumetric/cargo fields on consignments/drivers/trips, `POST /api/v1/disputes`, `GET /api/v1/disputes/my`, `POST /api/v1/consignments/{id}/rate`, `/admin/disputes`, `/admin/audit-logs`, `/admin/consignments/{id}/geofence-override`, optional `override_code`, and `X-Auth-Mode: cookie` + `X-CSRF-Token`); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible; matches Suyash's PR #46 and Suryansh's `suryansh/v2-optimizer-disputes-security`.
+- Action needed: Merge this contract PR first, then PR #34 and `suryansh/v2-optimizer-disputes-security`.
+
+### [2026-12-10] — Issues #42/#43/#44: volumetric cargo, disputes + ratings, cookie auth, geofence override
+- What Changed: frontend/src/lib/api.ts (cargo/volume types, disputes + rate endpoints, optional cookie/CSRF mode via NEXT_PUBLIC_AUTH_MODE=cookie, uploadFile 401 refresh, override_code); components/shipper/{CargoFields,LoadActions}.tsx + ShipperPortalClient.tsx; app/driver (KYC capacity_cbm, trip match volume + curfew toggle, RouteNotices, OtpSheet geofence override); mobile/src/api/client.ts (live API by default, refresh/logout/me, tracking_code type)
+- Contract Impact: Uses endpoints from branch suryansh/v2-optimizer-disputes-security (POST /disputes, GET /disputes/my, POST /consignments/{id}/rate, volume_cbm/cargo_category, override_code). They are NOT in API_CONTRACTS.md on main yet
+- Action needed: Suryansh: merge API_CONTRACTS.md for v2 features first, then the backend; Suyash: set NEXT_PUBLIC_AUTH_MODE=cookie only after backend CORS allows credentials; Monika: retest after backend merge
+
+### [2026-12-10] — Navbar: profile circle + Login/Register
+- What Changed: frontend/src/components/Navbar.tsx (signed-in: initials circle linking to role dashboard + small logout icon; signed-out: Login / Register)
+- Contract Impact: None
+- Action needed: None
+
+### [2026-12-10] — Auth pages polish, logout dialog fix, favicon
+- What Changed: frontend/src/app/(site)/login + register (white bg, consistent corners), components/SiteFooter.tsx (slim strip on auth pages), components/Navbar.tsx (signed-out header on /login and /register), components/ConfirmLogout.tsx (portal to body, fixes map overlapping the dialog), app/favicon.ico (brand truck)
+- Contract Impact: None
+- Action needed: None
+
+### [2026-12-10] — Admin pages split, live map upgrade, logout confirm, hero spacing
+- What Changed: frontend/src/app/admin/ (AdminSidebar, TripsPanel + /admin/trips, DriverKycPanel + /admin/driver-kyc, StaffPanel + /admin/staff, AdminMap hover trip cards + 3D truck + full-screen, page.tsx); components/ConfirmLogout.tsx used in Navbar, admin sidebar, driver profile; Navbar user pill links to role home; landing hero fills viewport. Edited admin/ at Suryansh's request.
+- Contract Impact: None (uses existing /admin/control-tower, /admin/drivers, /admin/drivers/{id}/kyc, /admin/users)
+- Action needed: Suryansh: review admin pages; optionally add `shipper_name` to consignments in /admin/control-tower (map card shows it when present)
+
+### [2026-12-10] — Remove remaining mock data + admin Trips section
+- What Changed: frontend/src/app/admin/page.tsx (DEMO data and isMockMode branches removed; new "Trips" sidebar item + section listing active/past trips from /admin/control-tower), app/(site)/login/page.tsx (demo-fill button and hardcoded demo creds removed), lib/api.ts (isMockMode shim removed). Edited admin/ at Suryansh's request.
+- Contract Impact: None (uses existing GET /api/v1/admin/control-tower)
+- Action needed: Suryansh: review admin Trips section; landing page truck showcase (static illustration) kept
+
+### [2026-12-10] — Fix #37: public tracking via tracking_code + ws_token
+- What Changed: frontend/src/lib/api.ts, components/track/useLiveTrack.ts, app/(site)/track/[id]/page.tsx, components/landing/TrackWidget.tsx, components/ShipperPortalClient.tsx, app/driver/trip/PageClient.tsx
+- Contract Impact: Uses tracking_code and ws_token per API_CONTRACTS.md; falls back to numeric id if backend omits tracking_code
+- Action needed: Monika: re-test /track/BHX-… logged out and /track/1 not-found, then close #37
+
+### [2026-12-10] — Auth: adopt /auth/refresh + /auth/logout (Refs #32)
+- What Changed: frontend/src/lib/api.ts (single-flight refresh on 401, api.logout), components/Navbar.tsx, app/driver/profile/PageClient.tsx
+- Contract Impact: Uses /auth/refresh and /auth/logout per API_CONTRACTS.md; 404/405 treated as unavailable
+- Action needed: Suryansh: merge backend for /auth/me, /auth/refresh, /auth/logout
+
 ### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `tracking_code` `BHX-XXXXXXXX` on consignments + `ws_token` on `/consignments/{id}/track` and `/ws/track/{trip_id}?ws_token=...`; unauthenticated numeric tracking `{id}` now returns `404`).
 - Contract Impact: Additive fields `tracking_code` & `ws_token`; public tracking URLs must use `tracking_code`.
-- Action needed: Suyash: update `TrackWidget.tsx`, `ShipperPortalClient.tsx`, `track/[id]/page.tsx`, `useLiveTrack.ts`, `driver/trip/PageClient.tsx`, and `lib/api.ts` (see GitHub issue). Monika: cover `tracking_code` in `/track` E2E.
+- Action needed: Suyash: update `TrackWidget.tsx`, `ShipperPortalClient.tsx`, `track/[id]/page.tsx`, `useLiveTrack.ts`, `driver/trip/PageClient.tsx`, and `lib/api.ts` (completed in PR #38). Monika: cover `tracking_code` in `/track` E2E.
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).

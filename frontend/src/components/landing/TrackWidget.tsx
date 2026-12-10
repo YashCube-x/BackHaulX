@@ -18,7 +18,7 @@ export function TrackWidget() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const clean = id.trim();
+    const clean = id.trim().toUpperCase();
     if (clean) router.push(`/track/${encodeURIComponent(clean)}`);
   };
 
@@ -59,7 +59,7 @@ export function TrackWidget() {
               id={inputId}
               value={id}
               onChange={(e) => setId(e.target.value)}
-              placeholder="Tracking ID"
+              placeholder="Tracking ID (e.g. BHX-7K9M4P2X)"
               autoComplete="off"
               className="h-12 w-full rounded-xl sm:flex-1 border border-[#111111]/20 bg-[#FAFAF7] px-4 text-sm font-medium outline-none transition focus:border-[#111111] focus:ring-2 focus:ring-[#F5C400]"
             />

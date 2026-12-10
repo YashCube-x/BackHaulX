@@ -5,11 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Truck, Menu, X, LogOut } from "lucide-react";
 import {
+  api,
   AuthUser,
-  clearAuthSession,
   getStoredUser,
 } from "@/lib/api";
 import { homeFor } from "@/lib/roles";
+import { ConfirmLogout } from "@/components/ConfirmLogout";
 
 const SITE_LINKS = [
   { label: "Home", href: "/" },
@@ -17,6 +18,12 @@ const SITE_LINKS = [
   { label: "Services", href: "/#services" },
   { label: "Track", href: "/#track" },
 ];
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).slice(0, 2);
+}
 
 export function Navbar() {
   const pathname = usePathname();
@@ -36,8 +43,14 @@ export function Navbar() {
     };
   }, []);
 
+  const [confirmOut, setConfirmOut] = useState(false);
   const handleLogout = () => {
-    clearAuthSession();
+    setMobileOpen(false);
+    setConfirmOut(true);
+  };
+  const doLogout = () => {
+    setConfirmOut(false);
+    void api.logout();
     setUser(null);
     router.push("/login");
   };
@@ -66,11 +79,7 @@ export function Navbar() {
           </Link>
 
           <nav className="hidden items-center gap-1.5 md:flex">
-            {user ? (
-              <Link href={homeFor(user.role)} className={navLinkClass(homeFor(user.role))}>
-                {user.role === "DRIVER" ? "Driver app" : user.role === "ADMIN" || user.role === "HUB_STAFF" ? "Dashboard" : "My shipments"}
-              </Link>
-            ) : (
+            {(
               SITE_LINKS.map((l) => (
                 <Link key={l.href} href={l.href} className={navLinkClass(l.href)}>
                   {l.label}
@@ -80,39 +89,43 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-2.5 md:flex">
           {user ? (
-            <div className="flex items-center gap-2.5">
-              <span className="rounded-full border border-[#E2E8F0] bg-[#FAFAF7] px-3.5 py-1.5 text-xs font-semibold text-[#111111]">
-                {user.name}{" "}
-                <span className="ml-1.5 rounded-full bg-[#F5C400] px-2 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
-                  {user.role}
-                </span>
-              </span>
+            <>
+              <Link
+                href={homeFor(user.role)}
+                title={`${user.name} · open ${user.role.toLowerCase().replace("_", " ")} dashboard`}
+                aria-label={`Open ${user.role.toLowerCase().replace("_", " ")} dashboard`}
+                className="group relative flex h-10 w-10 items-center justify-center rounded-full bg-[#111111] text-sm font-extrabold uppercase text-[#F5C400] ring-2 ring-[#F5C400] ring-offset-2 ring-offset-white transition hover:scale-105 hover:shadow-[0_6px_18px_-6px_rgba(17,17,17,0.5)]"
+              >
+                {initials(user.name)}
+                <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />
+              </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-[#111111]"
+                title="Log out"
+                aria-label="Log out"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111111]"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                Logout
+                <LogOut className="h-4 w-4" />
               </button>
-            </div>
+            </>
           ) : (
-            <div className="flex items-center gap-2">
+            <>
               <Link
                 href="/login"
                 className="rounded-lg px-4 py-2 text-sm font-semibold text-[#111111] hover:bg-[#111111]/5"
               >
-                Sign In
+                Login
               </Link>
               <Link
-                href="/#quote"
-                className="rounded-full border border-[#111111] px-5 py-2 text-sm font-bold text-[#111111] transition-colors hover:bg-[#F5C400]"
+                href="/register"
+                className="rounded-full bg-[#F5C400] px-5 py-2 text-sm font-bold text-[#111111] shadow-xs transition-colors hover:bg-[#E6B800]"
               >
-                Get a quote
+                Register
               </Link>
-            </div>
+            </>
           )}
         </div>
 
@@ -155,7 +168,7 @@ export function Navbar() {
                   onClick={() => setMobileOpen(false)}
                   className="flex-1 rounded-full border border-[#E2E8F0] py-2 text-center text-sm font-semibold text-[#111111]"
                 >
-                  Sign In
+                  Login
                 </Link>
                 <Link
                   href="/register"
@@ -169,6 +182,7 @@ export function Navbar() {
           </div>
         </div>
       )}
+      <ConfirmLogout open={confirmOut} onCancel={() => setConfirmOut(false)} onConfirm={doLogout} />
     </header>
   );
 }

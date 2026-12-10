@@ -50,8 +50,8 @@ export default function HomePage() {
   return (
     <div>
       {/* Hero */}
-      <section className="overflow-hidden bg-[#FAFAF7]">
-        <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-4 pt-10 sm:px-6 lg:grid-cols-2 lg:gap-6 lg:px-8 lg:pt-16">
+      <section className="flex items-center overflow-hidden bg-[#FAFAF7] lg:min-h-[calc(100svh-4rem-9rem)]">
+        <div className="mx-auto grid w-full max-w-7xl items-center gap-8 px-4 pb-8 pt-10 sm:px-6 lg:grid-cols-2 lg:gap-6 lg:px-8 lg:pt-16">
           <div>
             <h1 className="font-display text-4xl font-extrabold leading-[1.08] sm:text-6xl">
               <WordReveal text="Ride the empty truck already going your way." />
@@ -79,7 +79,7 @@ export default function HomePage() {
 
       {/* Value proposition */}
       <section aria-labelledby="value-h" className="bg-[#FAFAF7]">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-20">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:px-8 lg:pb-20 lg:pt-28">
           <Reveal>
             <h2 id="value-h" className="font-display text-3xl font-extrabold leading-tight sm:text-5xl">
               Deliver your load{" "}

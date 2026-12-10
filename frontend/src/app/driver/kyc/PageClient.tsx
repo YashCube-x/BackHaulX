@@ -13,12 +13,13 @@ export default function KycPage() {
   const [license, setLicense] = useState("");
   const [reg, setReg] = useState("");
   const [capacity, setCapacity] = useState(18000);
+  const [cbm, setCbm] = useState(36);
   const [doc, setDoc] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<KycStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const valid = license.trim().length >= 8 && reg.trim().length >= 6 && capacity >= 500 && doc;
+  const valid = license.trim().length >= 8 && reg.trim().length >= 6 && capacity >= 500 && cbm > 0 && doc;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,6 +33,7 @@ export default function KycPage() {
         license_no: license.trim().toUpperCase(),
         vehicle_reg: reg.trim().toUpperCase(),
         capacity_kg: capacity,
+        capacity_cbm: cbm,
         doc_url: url,
       });
       setStatus(res.kyc_status);
@@ -68,6 +70,11 @@ export default function KycPage() {
           <label className="block text-xs font-bold">
             Truck capacity (kg)
             <input className={`${field} num mt-1`} type="number" inputMode="numeric" min={500} step={100} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} required />
+          </label>
+          <label className="block text-xs font-bold">
+            Truck cargo volume (m³)
+            <input className={`${field} num mt-1`} type="number" inputMode="decimal" min={1} max={200} step={0.5} value={cbm} onChange={(e) => setCbm(Number(e.target.value))} required />
+            <span className="mt-1 block text-[11px] font-medium text-neutral-500">Length × width × height of the cargo box. A 18 t truck is usually about 36 m³.</span>
           </label>
           <div>
             <p className="text-xs font-bold">Licence and RC (photo or PDF)</p>

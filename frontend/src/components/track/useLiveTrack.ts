@@ -34,7 +34,7 @@ const DONE: ConsignmentStatus[] = ["DELIVERED", "SETTLED", "CANCELLED"];
  * exponential backoff. The trip id comes from `?trip=` or the snapshot's `trip_id`;
  * until one exists the REST snapshot is polled every 10s.
  */
-export function useLiveTrack(consignmentId: number, tripId: number | null): LiveTrack {
+export function useLiveTrack(consignmentId: number | string, tripId: number | null): LiveTrack {
   const [s, setS] = useState<LiveTrack>({
     snapshot: null, status: null, pos: null, heading: 0, speedKmh: null,
     etaMinutes: null, route: [], trail: [], link: "connecting", updatedAt: null, error: null,
@@ -49,6 +49,8 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
     let poll: ReturnType<typeof setInterval> | undefined;
     // Trip id from the URL (?trip=) wins; otherwise take it from the track snapshot (3B).
     let wsTrip: number | null = tripId;
+    let wsToken: string | null = null;
+    let snapshotId: number | null = null;
 
     const apply = (p: Partial<LiveTrack>) =>
       setS((prev) => {
@@ -71,7 +73,9 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
     const openWs = () => {
       if (stopped.current || wsTrip == null) return;
       try {
-        ws = new WebSocket(`${WS_BASE}/ws/track/${wsTrip}`);
+        ws = new WebSocket(
+          `${WS_BASE}/ws/track/${wsTrip}${wsToken ? `?ws_token=${encodeURIComponent(wsToken)}` : ""}`,
+        );
       } catch {
         return;
       }
@@ -81,7 +85,7 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
           const ev = JSON.parse(m.data) as WsTrackEvent;
           if (ev.event === "LOCATION_UPDATE") {
             apply({ pos: { lat: ev.lat, lon: ev.lon }, speedKmh: ev.speed_kmh, etaMinutes: ev.eta_minutes, link: "live" });
-          } else if (ev.event === "STATUS_CHANGE" && ev.consignment_id === consignmentId) {
+          } else if (ev.event === "STATUS_CHANGE" && snapshotId != null && ev.consignment_id === snapshotId) {
             apply({ status: ev.new_status, link: DONE.includes(ev.new_status) ? "ended" : "live" });
           }
         } catch { /* ignore malformed frame */ }
@@ -98,6 +102,8 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
       try {
         const r = await api.trackConsignment(consignmentId);
         if (stopped.current) return;
+        snapshotId = r.id;
+        wsToken = r.ws_token ?? null;
         wsTrip = tripId ?? r.trip_id ?? null;
         apply({ ...fromSnapshot(r), link: wsTrip != null ? "connecting" : "polling" });
         if (DONE.includes(r.status)) return apply({ link: "ended" });
@@ -106,6 +112,7 @@ export function useLiveTrack(consignmentId: number, tripId: number | null): Live
         poll = setInterval(async () => {
           try {
             const next = await api.trackConsignment(consignmentId);
+            wsToken = next.ws_token ?? wsToken;
             apply(fromSnapshot(next));
             if (wsTrip == null && next.trip_id != null) {
               wsTrip = next.trip_id;

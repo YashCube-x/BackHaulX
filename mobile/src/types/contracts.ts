@@ -62,6 +62,7 @@ export interface DriverKycRequest {
   license_no: string;
   vehicle_reg: string;
   capacity_kg: number;
+  capacity_cbm?: number;
   doc_url: string;
 }
 
@@ -85,6 +86,8 @@ export interface TripMatchRequest {
 
 export interface MatchedConsignment {
   id: number;
+  /** Opaque public tracking code (BHX-XXXXXXXX). */
+  tracking_code?: string;
   title: string;
   weight_kg: number;
   pickup_name: string;
