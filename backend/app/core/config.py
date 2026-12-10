@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     upload_dir: str = "./uploads"
     max_upload_bytes: int = 5 * 1024 * 1024
+    storage_backend: str = "local"
+    s3_bucket: str = ""
+    s3_region: str = "auto"
+    s3_endpoint_url: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_presign_ttl_seconds: int = 3600
     redis_url: str = "redis://localhost:6379/0"
     osrm_base_url: str = "https://router.project-osrm.org"
     osrm_timeout_seconds: float = 5.0

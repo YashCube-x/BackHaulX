@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 3 active-trip hydration & idempotent accept on `suryansh/m3-active-trip-backend`
-- **Next Up:** Merge `suryansh/contract-active-trip` first, then `suryansh/m3-active-trip-backend`, then Suyash updates Driver PWA (`DriverContext` + Accept guard).
+- **Active Phase:** Module 4 pluggable S3/R2 upload storage adapter (`STORAGE_BACKEND=local|s3`) on `suryansh/m4-s3-r2-uploads` (Refs #60)
+- **Next Up:** Peer review & merge; local `./uploads` remains default fallback.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 4: Pluggable S3 / Cloudflare R2 Object Storage Adapter (Refs #60)
+- What Changed: `backend/app/core/config.py` (`storage_backend`, `s3_bucket`, `s3_region`, `s3_endpoint_url`, `s3_access_key_id`, `s3_secret_access_key`, `s3_presign_ttl_seconds`), `backend/app/services/uploads.py` (AWS SigV4 `PUT` upload + presigned `GET` URL builder behind `STORAGE_BACKEND=s3`, preserving `STORAGE_BACKEND=local` fallback and magic-byte/5 MB validation), `backend/tests/test_s3_uploads.py`.
+- Contract Impact: None (`POST /api/v1/uploads` still returns `{url}`, either `/uploads/...` or presigned HTTPS URL).
+- Action needed: None (opt-in via env vars).
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads`
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`); updated all 3 logs.
