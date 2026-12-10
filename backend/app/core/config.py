@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     osrm_timeout_seconds: float = 5.0
     geofence_radius_meters: float = 500.0
     enforce_geofence: bool = False
+    require_redis_in_production: bool = True
     bot_webhook_secret: str = _DEV_BOT_SECRET
     payment_webhook_secret: str = _DEV_PAYMENT_SECRET
     cors_origins: Annotated[list[str], NoDecode] = [
@@ -63,6 +64,8 @@ class Settings(BaseSettings):
                 raise ValueError("BOT_WEBHOOK_SECRET must be overridden in production.")
             if self.payment_webhook_secret == _DEV_PAYMENT_SECRET:
                 raise ValueError("PAYMENT_WEBHOOK_SECRET must be overridden in production.")
+            if self.require_redis_in_production and not self.redis_url.strip():
+                raise ValueError("REDIS_URL must be configured in production.")
         return self
 
 

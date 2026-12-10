@@ -11,6 +11,7 @@ import {
   Truck,
   Maximize2,
   Minimize2,
+  ShieldCheck,
   Unlock,
 } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
@@ -207,6 +208,23 @@ function AdminControlTowerContent() {
     }
   };
 
+  const handleGeofenceOverride = async (consignmentId: number) => {
+    setError(null);
+    setNotice(null);
+    setBusyKey(`geo-${consignmentId}`);
+    try {
+      const res = await adminFetch<{ override_code: string }>(
+        `/api/v1/admin/consignments/${consignmentId}/geofence-override`,
+        { method: "POST" }
+      );
+      setNotice(`Geofence override code for #${consignmentId}: ${res.override_code}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not issue geofence override.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleUnlockOtp = async (consignmentId: number) => {
     setError(null);
     setNotice(null);
@@ -394,6 +412,9 @@ function AdminControlTowerContent() {
                           </p>
                           <p className="text-xs text-neutral-600">
                             {c.status} • Trip #{c.assigned_trip_id ?? "Unassigned"} • ₹{c.offered_rate}
+                            {c.volume_cbm != null ? ` • ${c.volume_cbm} m³` : ""}
+                            {c.cargo_category ? ` • ${c.cargo_category}` : ""}
+                            {c.settlement_status ? ` • Escrow: ${c.settlement_status}` : ""}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -427,6 +448,17 @@ function AdminControlTowerContent() {
                                 Apply
                               </button>
                             </>
+                          )}
+                          {mutable && (
+                            <button
+                              type="button"
+                              disabled={busyKey === `geo-${c.id}`}
+                              onClick={() => void handleGeofenceOverride(c.id)}
+                              className="inline-flex items-center gap-1 rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-1.5 text-xs font-bold hover:bg-neutral-100 cursor-pointer disabled:opacity-50"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              Geofence Code
+                            </button>
                           )}
                           {c.otp_failed_attempts > 0 && (
                             <button

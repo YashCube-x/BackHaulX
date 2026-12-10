@@ -57,7 +57,38 @@ class SettlementStatus(StrEnum):
 
     PENDING = "PENDING"
     ADVANCE_PAID = "ADVANCE_PAID"
+    ON_HOLD = "ON_HOLD"
     SETTLED = "SETTLED"
+
+
+class CargoCategory(StrEnum):
+    """Freight cargo compatibility classes for volumetric/compartment matching."""
+
+    GENERAL = "GENERAL"
+    FOOD = "FOOD"
+    PERISHABLE = "PERISHABLE"
+    HAZARDOUS = "HAZARDOUS"
+    FRAGILE = "FRAGILE"
+    HEAVY_INDUSTRIAL = "HEAVY_INDUSTRIAL"
+
+
+class DisputeReason(StrEnum):
+    """Supported reasons for shipper/customer dispute claims."""
+
+    DAMAGE = "DAMAGE"
+    SHORTAGE = "SHORTAGE"
+    WRONG_ITEM = "WRONG_ITEM"
+    DELAY = "DELAY"
+    OTHER = "OTHER"
+
+
+class DisputeStatus(StrEnum):
+    """Adjudication lifecycle for escrow-holding dispute claims."""
+
+    OPEN = "OPEN"
+    UNDER_REVIEW = "UNDER_REVIEW"
+    RESOLVED_REFUND = "RESOLVED_REFUND"
+    RESOLVED_RELEASE = "RESOLVED_RELEASE"
 
 
 class EscrowEventType(StrEnum):

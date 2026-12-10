@@ -38,9 +38,15 @@ from app.schemas.trip import (
 from app.services.escrow import record_escrow_event
 from app.services.geo import (
     fetch_osrm_route,
+    fetch_osrm_table,
     prune_corridor_consignments,
 )
-from app.services.optimizer import solve_pdptw_bundle
+from app.services.optimizer import (
+    MAX_SOLVER_CANDIDATES,
+    are_cargo_categories_compatible,
+    build_solver_coords,
+    solve_pdptw_bundle,
+)
 from app.services.pricing import compute_detour_cost_inr
 from app.services.realtime import realtime_hub
 from app.services.trip_sync import record_trip_location
@@ -63,6 +69,11 @@ def _to_driver_consignment(item: Consignment) -> DriverConsignmentItem:
         dropoff_name=item.dropoff_name,
         dropoff_lat=item.dropoff_lat,
         dropoff_lon=item.dropoff_lon,
+        volume_cbm=item.volume_cbm,
+        cargo_category=item.cargo_category,
+        length_cm=item.length_cm,
+        width_cm=item.width_cm,
+        height_cm=item.height_cm,
     )
 
 
@@ -114,6 +125,15 @@ async def match_return_trip(
         else body.vehicle_capacity_kg
     )
     effective_capacity = min(body.vehicle_capacity_kg, profile_cap)
+    profile_cap_cbm = (
+        current_user.driver_profile.capacity_cbm
+        if current_user.driver_profile and current_user.driver_profile.capacity_cbm
+        else 36.0
+    )
+    effective_capacity_cbm = min(
+        body.vehicle_capacity_cbm or profile_cap_cbm,
+        profile_cap_cbm,
+    )
 
     route = await fetch_osrm_route(
         [(body.origin_lat, body.origin_lon), (body.dest_lat, body.dest_lon)]
@@ -123,7 +143,20 @@ async def match_return_trip(
         route_points=route.points,
         buffer_meters=body.buffer_meters,
         vehicle_capacity_kg=effective_capacity,
+        vehicle_capacity_cbm=effective_capacity_cbm,
     )
+
+    solver_pool = candidates[:MAX_SOLVER_CANDIDATES]
+    osrm_table = None
+    if solver_pool:
+        solver_coords = build_solver_coords(
+            origin_lat=body.origin_lat,
+            origin_lon=body.origin_lon,
+            dest_lat=body.dest_lat,
+            dest_lon=body.dest_lon,
+            candidates=solver_pool,
+        )
+        osrm_table = await fetch_osrm_table(solver_coords)
 
     bundle = await asyncio.to_thread(
         solve_pdptw_bundle,
@@ -134,9 +167,15 @@ async def match_return_trip(
         dest_lat=body.dest_lat,
         dest_lon=body.dest_lon,
         vehicle_capacity_kg=effective_capacity,
+        vehicle_capacity_cbm=effective_capacity_cbm,
+        allowed_cargo_categories=body.allowed_cargo_categories,
+        osrm_distance_matrix_m=osrm_table[0] if osrm_table else None,
+        osrm_duration_matrix_min=osrm_table[1] if osrm_table else None,
+        departure_time=datetime.now(timezone.utc),
+        enforce_curfew_windows=body.enforce_curfew_windows,
         deadline_minutes=body.deadline_minutes,
         baseline_distance_km=route.distance_km,
-        candidates=candidates,
+        candidates=solver_pool,
     )
 
     # Re-fetch multi-stop route geometry when stops were matched so /track has full polyline
@@ -171,6 +210,7 @@ async def match_return_trip(
         dest_lat=body.dest_lat,
         dest_lon=body.dest_lon,
         vehicle_capacity_kg=effective_capacity,
+        vehicle_capacity_cbm=effective_capacity_cbm,
         deadline_minutes=body.deadline_minutes,
         buffer_meters=body.buffer_meters,
         status=TripStatus.MATCHED,
@@ -366,6 +406,30 @@ async def accept_trip(
             "Selected consignments exceed vehicle capacity.",
             {"total_weight_kg": total_weight, "capacity_kg": trip.vehicle_capacity_kg},
         )
+    total_volume = round(sum(c.volume_cbm for c in consignments), 3)
+    if total_volume > trip.vehicle_capacity_cbm:
+        raise AppError(
+            400,
+            "VOLUME_CAPACITY_EXCEEDED",
+            "Selected consignments exceed vehicle volumetric capacity (m3).",
+            {"total_volume_cbm": total_volume, "capacity_cbm": trip.vehicle_capacity_cbm},
+        )
+    for i in range(len(consignments)):
+        for j in range(i + 1, len(consignments)):
+            if not are_cargo_categories_compatible(
+                consignments[i].cargo_category, consignments[j].cargo_category
+            ):
+                raise AppError(
+                    400,
+                    "INCOMPATIBLE_CARGO",
+                    "Selected consignments contain incompatible cargo categories.",
+                    {
+                        "categories": [
+                            consignments[i].cargo_category.value,
+                            consignments[j].cargo_category.value,
+                        ]
+                    },
+                )
 
     steps: list[dict[str, object]] = json.loads(trip.route_steps_json or "[]")
     if len(ordered_ids) == len(matched_ids):
@@ -384,6 +448,7 @@ async def accept_trip(
             dest_lat=trip.dest_lat,
             dest_lon=trip.dest_lon,
             vehicle_capacity_kg=trip.vehicle_capacity_kg,
+            vehicle_capacity_cbm=trip.vehicle_capacity_cbm,
             deadline_minutes=trip.deadline_minutes,
             baseline_distance_km=trip.baseline_distance_km,
             candidates=consignments,

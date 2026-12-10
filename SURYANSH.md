@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Hardening pass on `suryansh/fix-long-corridor-matching` (merged `origin/main` PRs #36–#41; offloaded OR-Tools PDPTW off event loop; `<200ms` solver cap; Redis reconnect cooldown; `shipper_name` on control-tower consignments; unified `/admin` API client with 401 refresh & logout revocation)
-- **Next Up:** Merge `suryansh/contract-auth-session` first, then `suryansh/fix-long-corridor-matching`; Suyash & Monika address remaining cross-owner gaps below.
+- **Active Phase:** V2 Optimizer, Disputes/Ratings/Audit & Cookie Security on `suryansh/v2-optimizer-disputes-security` (migration `0005_v2_features` applied on Neon Postgres; PR #34 on `suryansh/fix-long-corridor-matching` open & clean)
+- **Next Up:** Merge `suryansh/contract-auth-session` -> PR #34 -> V2 contract PR -> `suryansh/v2-optimizer-disputes-security`; Suyash & Monika wire new V2 endpoints per filed GitHub issues.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — V2 Features: 3D Volume/Cargo Matching, OSRM Table & Curfews, Disputes/Ratings/Audit & Cookie/Geofence Security
+- What Changed: `backend/app/db/base.py`, `backend/app/models/{user,logistics,__init__}.py`, `backend/alembic/versions/0005_v2_features.py` (filename `0005_v2_volumetric_disputes_audit.py`), `backend/app/schemas/{consignment,trip,kyc}.py`, `backend/app/services/{geo,optimizer,audit}.py`, `backend/app/api/v1/{auth,admin,consignments,disputes,drivers,trips,router}.py`, `backend/app/core/{config,security}.py`, `backend/app/main.py`, `backend/tests/test_v2_features.py`, `frontend/src/app/admin/{AdminMap,AdminSidebar,DriverKycPanel,adminApi,page,disputes/page}.tsx` (`36 passed` in `pytest`, `eslint` 0 errors/warnings, `next build` 20 routes clean, `alembic upgrade head` -> `0005_v2_features`).
+- Contract Impact: Additive fields/endpoints — `length_cm`/`width_cm`/`height_cm`/`volume_cbm`/`cargo_category` on consignments, `capacity_cbm`/`reliability_score` on drivers, `POST /api/v1/disputes`, `GET /api/v1/disputes/my`, `POST /api/v1/consignments/{id}/rate`, `GET/PATCH /api/v1/admin/disputes`, `GET /api/v1/admin/audit-logs`, `POST /api/v1/admin/consignments/{id}/geofence-override`, optional `override_code` on `/pickup-verify` & `/deliver-verify`, and opt-in `X-Auth-Mode: cookie` (`HttpOnly` + `X-CSRF-Token`). Requires contract PR before Suyash's client PRs merge.
+- Action needed: Suyash: see filed `owner:suyash` GitHub issues for (1) Shipper volumetric/cargo-category booking + curfew notice + Driver `capacity_cbm`/3D sync, (2) Shipper disputes & driver rating UI (`/shipper`), and (3) `HttpOnly` cookie/CSRF + `uploadFile` 401 refresh + geofence `override_code` prompt in `frontend/src/lib/api.ts` & Driver PWA. Monika: include `/admin/disputes` and dispute/rating flows in E2E after merge.
 
 ### [2026-12-10] — Modules 3, 7, 10: Async Solver Offload, `<200ms` Cap, Control Tower `shipper_name` & `/admin` Auth Refresh
 - What Changed: `backend/app/api/v1/trips.py` (`asyncio.to_thread` for `solve_pdptw_bundle`), `backend/app/services/optimizer.py` (80ms solver / 30ms LNS time limits), `backend/app/services/realtime.py` (30s Redis reconnect cooldown instead of permanent lockout), `backend/app/api/v1/admin.py` (`shipper_name` on `/admin/control-tower` consignments), `backend/tests/test_m10_m11_m12.py`, `frontend/src/app/admin/{adminApi.ts,page.tsx,driver-kyc/page.tsx,trips/page.tsx,staff/page.tsx,StaffPanel.tsx}` (unified `adminFetch` with single-flight 401 token refresh, `api.logout()` revocation, and silent 10s background polling on `/admin`). Verified `pytest -v` (`32 passed`), `npm run lint` (`0` errors), and `npm run build`.

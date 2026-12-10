@@ -16,6 +16,10 @@ export interface DriverQueueItem {
   vehicle_reg: string | null;
   vehicle_model: string | null;
   capacity_kg: number | null;
+  capacity_cbm?: number;
+  reliability_score?: number;
+  rating_count?: number;
+  completed_trips_count?: number;
   doc_url: string | null;
 }
 
@@ -110,6 +114,8 @@ export const DriverKycPanel = memo(function DriverKycPanel({
                       <p className="text-xs text-neutral-600">
                         {d.vehicle_reg ?? "No vehicle"} • DL: {d.license_no ?? "Not submitted"} •{" "}
                         {d.capacity_kg ? `${d.capacity_kg} kg` : "—"}
+                        {d.capacity_cbm ? ` • ${d.capacity_cbm} m³` : ""}
+                        {d.reliability_score != null ? ` • ★ ${d.reliability_score.toFixed(1)}` : ""}
                       </p>
                       {d.doc_url && (
                         <a

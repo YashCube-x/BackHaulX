@@ -1,6 +1,9 @@
 """Admin-only routes (Module 1: KYC & users; Module 10: Control Tower & manual overrides)."""
 
+from datetime import datetime, timezone
+import json
 import math
+import secrets
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, status
@@ -11,12 +14,29 @@ from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.core.security import require_roles
-from app.db.base import ConsignmentStatus, KycStatus, SettlementStatus, TripStatus, UserRole
+from app.db.base import (
+    ConsignmentStatus,
+    DisputeStatus,
+    EscrowEventType,
+    KycStatus,
+    SettlementStatus,
+    TripStatus,
+    UserRole,
+)
 from app.db.session import get_db
-from app.models.logistics import Consignment, ReturnTrip, TripAssignment
+from app.models.logistics import (
+    AuditLog,
+    Consignment,
+    DisputeClaim,
+    PodRecord,
+    ReturnTrip,
+    TripAssignment,
+)
 from app.models.user import DriverProfile, User
 from app.schemas.auth import AdminCreateUserRequest, AuthUserSchema
 from app.schemas.kyc import AdminDriverKycPatchRequest, AdminDriverKycPatchResponse
+from app.services.audit import record_audit_log
+from app.services.escrow import record_escrow_event
 from app.services.geo import decode_polyline, downsample_route
 from app.services.realtime import realtime_hub
 from app.services.trip_sync import recalculate_trip_after_consignment_change
@@ -43,7 +63,7 @@ class AdminReassignRequest(BaseModel):
 )
 async def admin_create_user(
     body: AdminCreateUserRequest,
-    _: User = Depends(require_roles(UserRole.ADMIN)),
+    actor: User = Depends(require_roles(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> AuthUserSchema:
     """Allow ADMIN to create privileged or internal accounts (ADMIN, HUB_STAFF, CUSTOMER)."""
@@ -55,6 +75,15 @@ async def admin_create_user(
         password=body.password,
         role=body.role,
     )
+    record_audit_log(
+        db,
+        actor=actor,
+        action="ADMIN_CREATE_USER",
+        target_type="user",
+        target_id=user.id,
+        details={"email": user.email, "role": user.role.value},
+    )
+    await db.commit()
     kyc_status = KycStatus.PENDING if user.role == UserRole.DRIVER else None
     return AuthUserSchema(
         id=user.id,
@@ -73,7 +102,7 @@ async def admin_create_user(
 async def review_driver_kyc(
     id: int,
     body: AdminDriverKycPatchRequest,
-    _: User = Depends(require_roles(UserRole.ADMIN)),
+    actor: User = Depends(require_roles(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> AdminDriverKycPatchResponse:
     """Approve or reject a driver's submitted KYC."""
@@ -100,7 +129,16 @@ async def review_driver_kyc(
             {"driver_id": id},
         )
 
+    prev_status = profile.kyc_status.value
     profile.kyc_status = KycStatus(body.status)
+    record_audit_log(
+        db,
+        actor=actor,
+        action="DRIVER_KYC_DECISION",
+        target_type="driver",
+        target_id=driver.id,
+        details={"from": prev_status, "to": profile.kyc_status.value},
+    )
     await db.commit()
     return AdminDriverKycPatchResponse(
         driver_id=driver.id,
@@ -134,6 +172,10 @@ async def list_drivers_for_kyc(
                 "vehicle_reg": prof.vehicle_reg if prof else None,
                 "vehicle_model": prof.vehicle_model if prof else None,
                 "capacity_kg": prof.capacity_kg if prof else None,
+                "capacity_cbm": prof.capacity_cbm if prof else 36.0,
+                "reliability_score": prof.reliability_score if prof else 5.0,
+                "rating_count": prof.rating_count if prof else 0,
+                "completed_trips_count": prof.completed_trips_count if prof else 0,
                 "doc_url": sign_upload_url(prof.doc_url) if prof else None,
             }
         )
@@ -269,6 +311,9 @@ async def get_control_tower_snapshot(
                 "title": c.title,
                 "status": c.status.value,
                 "weight_kg": c.weight_kg,
+                "volume_cbm": c.volume_cbm,
+                "cargo_category": c.cargo_category.value,
+                "settlement_status": c.settlement_status.value,
                 "offered_rate": c.offered_rate,
                 "assigned_trip_id": c.assigned_trip_id,
                 "pickup_name": c.pickup_name,
@@ -289,7 +334,7 @@ async def get_control_tower_snapshot(
 async def admin_reassign_consignment(
     id: int,
     body: AdminReassignRequest,
-    _: User = Depends(require_roles(UserRole.ADMIN)),
+    actor: User = Depends(require_roles(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Manually release or reassign a consignment to another trip."""
@@ -375,6 +420,18 @@ async def admin_reassign_consignment(
         if old_trip is not None:
             await recalculate_trip_after_consignment_change(db, old_trip)
 
+    record_audit_log(
+        db,
+        actor=actor,
+        action="CONSIGNMENT_REASSIGN",
+        target_type="consignment",
+        target_id=consignment.id,
+        details={
+            "old_trip_id": old_trip_id,
+            "new_trip_id": consignment.assigned_trip_id,
+            "reason": body.reason,
+        },
+    )
     await db.commit()
     for notify_trip_id in {tid for tid in (old_trip_id, consignment.assigned_trip_id) if tid is not None}:
         await realtime_hub.broadcast_status_change(
@@ -393,7 +450,7 @@ async def admin_reassign_consignment(
 @router.post("/consignments/{id}/reset-otp-lock")
 async def admin_reset_otp_lock(
     id: int,
-    _: User = Depends(require_roles(UserRole.ADMIN)),
+    actor: User = Depends(require_roles(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Reset OTP failed attempt lockout counter for a consignment."""
@@ -402,5 +459,250 @@ async def admin_reset_otp_lock(
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
     consignment.otp_failed_attempts = 0
+    record_audit_log(
+        db,
+        actor=actor,
+        action="OTP_LOCK_RESET",
+        target_type="consignment",
+        target_id=consignment.id,
+        details={"otp_failed_attempts": 0},
+    )
     await db.commit()
     return {"consignment_id": consignment.id, "otp_failed_attempts": 0}
+
+
+@router.post("/consignments/{id}/geofence-override")
+async def admin_issue_geofence_override(
+    id: int,
+    actor: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Issue a fallback geofence override code when GPS drift blocks pickup/dropoff."""
+    res = await db.execute(select(Consignment).where(Consignment.id == id))
+    consignment = res.scalar_one_or_none()
+    if consignment is None:
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
+    code = secrets.token_hex(3).upper()
+    consignment.geofence_override_code = code
+    record_audit_log(
+        db,
+        actor=actor,
+        action="GEOFENCE_OVERRIDE_ISSUED",
+        target_type="consignment",
+        target_id=consignment.id,
+        details={"tracking_code": consignment.tracking_code},
+    )
+    await db.commit()
+    return {"consignment_id": consignment.id, "override_code": code}
+
+
+class AdminDisputeResolveRequest(BaseModel):
+    """Admin dispute review or settlement resolution payload."""
+
+    status: DisputeStatus
+    resolution_notes: str = Field(..., min_length=3, max_length=1000)
+
+
+@router.get("/disputes")
+async def admin_list_disputes(
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """List all dispute claims with consignment, shipper, and e-PoD context."""
+    claims = list(
+        (
+            await db.execute(select(DisputeClaim).order_by(DisputeClaim.created_at.desc()))
+        )
+        .scalars()
+        .all()
+    )
+    if not claims:
+        return []
+
+    cons_ids = {c.consignment_id for c in claims}
+    user_ids = {c.raised_by_user_id for c in claims}
+    cons_map = {
+        c.id: c
+        for c in (
+            await db.execute(select(Consignment).where(Consignment.id.in_(cons_ids)))
+        )
+        .scalars()
+        .all()
+    }
+    pod_map = {
+        p.consignment_id: p
+        for p in (
+            await db.execute(select(PodRecord).where(PodRecord.consignment_id.in_(cons_ids)))
+        )
+        .scalars()
+        .all()
+    }
+    users_map = {
+        u.id: u.name
+        for u in (await db.execute(select(User).where(User.id.in_(user_ids))))
+        .scalars()
+        .all()
+    }
+
+    out: list[dict[str, Any]] = []
+    for cl in claims:
+        cons = cons_map.get(cl.consignment_id)
+        pod = pod_map.get(cl.consignment_id)
+        out.append(
+            {
+                "id": cl.id,
+                "consignment_id": cl.consignment_id,
+                "tracking_code": cons.tracking_code if cons else None,
+                "consignment_title": cons.title if cons else None,
+                "offered_rate": cons.offered_rate if cons else None,
+                "settlement_status": cons.settlement_status.value if cons else None,
+                "trip_id": cl.trip_id,
+                "raised_by_name": users_map.get(cl.raised_by_user_id),
+                "reason": cl.reason.value,
+                "description": cl.description,
+                "evidence_url": sign_upload_url(cl.evidence_url) if cl.evidence_url else None,
+                "pod_photo_url": (
+                    sign_upload_url(pod.pod_photo_url) if pod and pod.pod_photo_url else None
+                ),
+                "status": cl.status.value,
+                "resolution_notes": cl.resolution_notes,
+                "created_at": cl.created_at.isoformat(),
+                "resolved_at": cl.resolved_at.isoformat() if cl.resolved_at else None,
+            }
+        )
+    return out
+
+
+@router.patch("/disputes/{id}")
+async def admin_resolve_dispute(
+    id: int,
+    body: AdminDisputeResolveRequest,
+    actor: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Adjudicate a dispute claim, releasing or refunding held escrow."""
+    claim = (
+        await db.execute(select(DisputeClaim).where(DisputeClaim.id == id))
+    ).scalar_one_or_none()
+    if claim is None:
+        raise AppError(404, "DISPUTE_NOT_FOUND", "Dispute claim not found.")
+
+    if claim.status in {DisputeStatus.RESOLVED_REFUND, DisputeStatus.RESOLVED_RELEASE}:
+        raise AppError(409, "DISPUTE_ALREADY_RESOLVED", "Dispute has already been resolved.")
+
+    consignment = (
+        await db.execute(select(Consignment).where(Consignment.id == claim.consignment_id))
+    ).scalar_one_or_none()
+    if consignment is None:
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
+
+    claim.status = body.status
+    claim.resolution_notes = body.resolution_notes.strip()
+    claim.resolved_by_admin_id = actor.id
+    if body.status in {DisputeStatus.RESOLVED_REFUND, DisputeStatus.RESOLVED_RELEASE}:
+        claim.resolved_at = datetime.now(timezone.utc)
+
+    driver_id: int | None = None
+    if consignment.assigned_trip_id is not None:
+        trip = (
+            await db.execute(
+                select(ReturnTrip).where(ReturnTrip.id == consignment.assigned_trip_id)
+            )
+        ).scalar_one_or_none()
+        if trip is not None:
+            driver_id = trip.driver_id
+
+    if body.status == DisputeStatus.RESOLVED_REFUND:
+        consignment.settlement_status = SettlementStatus.PENDING
+        await record_escrow_event(
+            db,
+            event_type=EscrowEventType.REFUND,
+            amount_inr=consignment.offered_rate,
+            consignment_id=consignment.id,
+            trip_id=consignment.assigned_trip_id,
+            user_id=consignment.shipper_id,
+            idempotency_key=f"dispute-refund:consignment:{consignment.id}",
+            metadata={"dispute_id": claim.id},
+        )
+        if driver_id is not None:
+            prof = (
+                await db.execute(
+                    select(DriverProfile).where(DriverProfile.user_id == driver_id)
+                )
+            ).scalar_one_or_none()
+            if prof is not None:
+                prof.reliability_score = round(max(1.0, prof.reliability_score - 0.2), 2)
+    elif body.status == DisputeStatus.RESOLVED_RELEASE:
+        consignment.settlement_status = SettlementStatus.SETTLED
+        if driver_id is not None:
+            await record_escrow_event(
+                db,
+                event_type=EscrowEventType.DRIVER_SETTLEMENT_40,
+                amount_inr=round(consignment.offered_rate * 0.4, 2),
+                consignment_id=consignment.id,
+                trip_id=consignment.assigned_trip_id,
+                user_id=driver_id,
+                idempotency_key=f"settlement-40:consignment:{consignment.id}",
+                metadata={"dispute_id": claim.id, "resolved": "RELEASE"},
+            )
+
+    record_audit_log(
+        db,
+        actor=actor,
+        action="DISPUTE_RESOLVE",
+        target_type="dispute",
+        target_id=claim.id,
+        details={
+            "consignment_id": consignment.id,
+            "status": body.status.value,
+            "notes": claim.resolution_notes,
+        },
+    )
+    await db.commit()
+    return {
+        "id": claim.id,
+        "status": claim.status.value,
+        "settlement_status": consignment.settlement_status.value,
+        "resolution_notes": claim.resolution_notes,
+    }
+
+
+@router.get("/audit-logs")
+async def admin_list_audit_logs(
+    limit: int = Query(default=100, ge=1, le=500),
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """Return immutable audit log entries (newest first)."""
+    rows = list(
+        (
+            await db.execute(
+                select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    actor_ids = {r.actor_user_id for r in rows if r.actor_user_id is not None}
+    actor_names = (
+        {
+            u.id: u.name
+            for u in (await db.execute(select(User).where(User.id.in_(actor_ids)))).scalars().all()
+        }
+        if actor_ids
+        else {}
+    )
+    return [
+        {
+            "id": r.id,
+            "actor_user_id": r.actor_user_id,
+            "actor_name": actor_names.get(r.actor_user_id) if r.actor_user_id else "System",
+            "actor_role": r.actor_role,
+            "action": r.action,
+            "target_type": r.target_type,
+            "target_id": r.target_id,
+            "details": json.loads(r.details_json or "{}"),
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]

@@ -1,6 +1,6 @@
 """Authentication routes: public registration and login."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Body, Depends, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,7 +8,10 @@ from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.core.security import (
+    ACCESS_COOKIE_NAME,
+    REFRESH_COOKIE_NAME,
     bearer_scheme,
+    clear_auth_cookies,
     create_access_token,
     create_refresh_token,
     decode_access_token,
@@ -17,6 +20,7 @@ from app.core.security import (
     is_token_revoked,
     normalize_phone,
     revoke_token_jti,
+    set_auth_cookies,
     verify_password,
 )
 from app.db.base import UserRole
@@ -45,6 +49,8 @@ PUBLIC_REGISTER_ROLES = {UserRole.SELLER, UserRole.DRIVER}
 )
 async def register(
     body: RegisterRequest,
+    request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> RegisterResponse:
     """Register a public SELLER or DRIVER account."""
@@ -65,6 +71,9 @@ async def register(
         role=body.role,
     )
     token = create_access_token(user.id, user.role)
+    if request.headers.get("X-Auth-Mode", "").lower() == "cookie":
+        refresh = create_refresh_token(user.id, user.role)
+        set_auth_cookies(response, token, refresh)
     return RegisterResponse(
         user_id=user.id,
         role=user.role,
@@ -106,9 +115,11 @@ async def get_me(
 @router.post("/login", response_model=LoginResponse)
 async def login(
     body: LoginRequest,
+    request: Request,
+    response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> LoginResponse:
-    """Authenticate by email or phone and return access/refresh tokens."""
+    """Authenticate by email or phone and return access/refresh tokens (+ optional HttpOnly cookies)."""
     identifier = body.phone_or_email.strip()
     email_key = identifier.lower()
     phone_key = normalize_phone(identifier)
@@ -131,20 +142,31 @@ async def login(
             "Incorrect phone/email or password.",
         )
 
+    access_token = create_access_token(user.id, user.role)
+    refresh_token = create_refresh_token(user.id, user.role)
+    if request.headers.get("X-Auth-Mode", "").lower() == "cookie":
+        set_auth_cookies(response, access_token, refresh_token)
     return LoginResponse(
-        access_token=create_access_token(user.id, user.role),
-        refresh_token=create_refresh_token(user.id, user.role),
+        access_token=access_token,
+        refresh_token=refresh_token,
         user=_to_auth_user_schema(user),
     )
 
 
 @router.post("/refresh", response_model=LoginResponse)
 async def refresh_session(
-    body: RefreshRequest,
+    request: Request,
+    response: Response,
+    body: RefreshRequest | None = Body(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> LoginResponse:
-    """Exchange a valid, unrevoked refresh token for fresh rotated tokens."""
-    payload = decode_refresh_token(body.refresh_token)
+    """Exchange a valid, unrevoked refresh token (body or HttpOnly cookie) for fresh tokens."""
+    cookie_refresh = request.cookies.get(REFRESH_COOKIE_NAME)
+    raw_refresh = (body.refresh_token if body else None) or cookie_refresh
+    if not raw_refresh:
+        raise AppError(401, "UNAUTHORIZED", "Refresh token is required.")
+
+    payload = decode_refresh_token(raw_refresh)
     if await is_token_revoked(payload.get("jti")):
         raise AppError(401, "TOKEN_REVOKED", "Refresh token has been revoked.")
 
@@ -163,29 +185,44 @@ async def refresh_session(
         raise AppError(401, "UNAUTHORIZED", "User account no longer valid.")
 
     await revoke_token_jti(payload.get("jti"))
+    new_access = create_access_token(user.id, user.role)
+    new_refresh = create_refresh_token(user.id, user.role)
+    if cookie_refresh or request.headers.get("X-Auth-Mode", "").lower() == "cookie":
+        set_auth_cookies(response, new_access, new_refresh)
     return LoginResponse(
-        access_token=create_access_token(user.id, user.role),
-        refresh_token=create_refresh_token(user.id, user.role),
+        access_token=new_access,
+        refresh_token=new_refresh,
         user=_to_auth_user_schema(user),
     )
 
 
 @router.post("/logout")
 async def logout(
+    request: Request,
+    response: Response,
     body: LogoutRequest | None = None,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> dict[str, bool]:
-    """Revoke current access token (and optional refresh token) on logout."""
-    if credentials and credentials.credentials:
+    """Revoke current access/refresh tokens (Bearer/body or cookies) and clear cookies."""
+    raw_access = (
+        credentials.credentials
+        if credentials and credentials.credentials
+        else request.cookies.get(ACCESS_COOKIE_NAME)
+    )
+    if raw_access:
         try:
-            payload = decode_access_token(credentials.credentials)
+            payload = decode_access_token(raw_access)
             await revoke_token_jti(payload.get("jti"), ttl_seconds=3600)
         except AppError:
             pass
-    if body and body.refresh_token:
+    raw_refresh = (body.refresh_token if body else None) or request.cookies.get(
+        REFRESH_COOKIE_NAME
+    )
+    if raw_refresh:
         try:
-            r_payload = decode_refresh_token(body.refresh_token)
+            r_payload = decode_refresh_token(raw_refresh)
             await revoke_token_jti(r_payload.get("jti"))
         except AppError:
             pass
+    clear_auth_cookies(response)
     return {"ok": True}
