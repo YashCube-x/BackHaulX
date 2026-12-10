@@ -6,7 +6,7 @@ import { RefreshCw, Truck } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
 import { getStoredUser, type AuthUser } from "@/lib/api";
 import { adminFetch, adminLogout } from "../adminApi";
-import { ADMIN_PAGES, AdminSidebar, NAV } from "../AdminSidebar";
+import { ADMIN_PAGES, AdminMobileLogoutButton, AdminSidebar, NAV } from "../AdminSidebar";
 import { DriverKycPanel, type DriverQueueItem } from "../DriverKycPanel";
 
 export default function AdminKycPage() {
@@ -30,7 +30,7 @@ function KycView() {
   };
   const logout = async () => {
     await adminLogout();
-    router.push("/login");
+    router.push("/login?as=staff");
   };
   const [drivers, setDrivers] = useState<DriverQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,13 +96,16 @@ function KycView() {
               <h1 className="font-display text-xl font-extrabold tracking-tight">Driver KYC</h1>
               <span className="hidden text-xs font-semibold text-neutral-500 sm:inline">Ops Control Tower</span>
             </div>
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#111111] px-3 py-1.5 text-xs font-bold text-[#F5C400]"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#111111] px-3 py-1.5 text-xs font-bold text-[#F5C400]"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+              </button>
+              <AdminMobileLogoutButton onLogout={() => void logout()} />
+            </div>
           </div>
           <nav className="flex gap-1.5 overflow-x-auto px-4 pb-2 lg:hidden" aria-label="Admin sections">
             {NAV.map((n) => (

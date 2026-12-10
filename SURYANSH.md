@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Backend QA hardening & regression fixes (`#65`, `#66`, `#67`, `#68`, `#69`) on `suryansh/fix-65-69-backend-hardening`
-- **Next Up:** Peer review & merge; Monika re-tests `#65`–`#69` on `main`.
+- **Active Phase:** Module 10 Ops Control Tower QA fixes (`#72`–`#76`, `#28` review) on `suryansh/fix-72-76-admin-ui`
+- **Next Up:** Peer review & merge; Monika re-tests `#65`–`#69` and `#72`–`#76` on `main`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 10: Admin Mobile Logout, Staff Redirect, Full Status Filter & Cookie 401 Refresh (Refs #28 #72 #73 #74 #75 #76)
+- What Changed: `frontend/src/app/admin/AdminSidebar.tsx` (shared `AdminMobileLogoutButton` wired through `<ConfirmLogout>`), `frontend/src/app/admin/{page,trips/page,driver-kyc/page,staff/page,disputes/page}.tsx` (added `<AdminMobileLogoutButton>` to mobile headers on all subpages, fixed `/login?as=staff` logout redirect on `/admin/trips` & `/admin/driver-kyc`, added `SETTLED`/`CANCELLED`/`EXPIRED` status filter options on `/admin`), `frontend/src/app/admin/adminApi.ts` (enabled 401 token refresh even in cookie mode when `getAccessToken()` is `null`). Completed `/admin` redesign review (`#28`).
+- Contract Impact: None.
+- Action needed: Monika: re-test `#72`, `#73`, `#74`, `#75`, `#76` and close `#28` after merge.
 
 ### [2026-12-10] — Backend QA Hardening: CORS on 500, Standard 404 Envelope, Windows Dual-Stack & Track/Upload Guards (Refs #65 #66 #67 #68 #69)
 - What Changed: `backend/app/core/errors.py` (switched to `starlette.exceptions.HTTPException` so unmatched 404s return `{error_code, message, details}`, added CORS headers on 500/HTTP error responses), `backend/app/services/geo.py` (loop-aware OSRM client cleanup avoiding closed-loop `RuntimeError`), `backend/app/__main__.py` + `backend/README.md` (`python -m app` dual-stack IPv4+IPv6 socket binding for Windows `localhost`), `backend/tests/test_qa_hardening.py` (verified `#65`–`#69`).

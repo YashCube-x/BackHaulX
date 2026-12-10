@@ -70,7 +70,7 @@ export async function adminFetch<T>(
       ...(init?.headers ?? {}),
     },
   });
-  if (res.status === 401 && token && !retried) {
+  if (res.status === 401 && !retried && (token || Boolean(getStoredUser()))) {
     if (await refreshAdminSession()) {
       return adminFetch<T>(path, init, true);
     }

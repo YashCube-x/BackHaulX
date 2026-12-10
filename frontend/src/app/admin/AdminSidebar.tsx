@@ -98,3 +98,28 @@ export function AdminSidebar({
     </>
   );
 }
+
+/** Shared mobile header logout button opening ConfirmLogout before signing out. */
+export function AdminMobileLogoutButton({ onLogout }: { onLogout: () => void }) {
+  const [confirmOut, setConfirmOut] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirmOut(true)}
+        aria-label="Logout"
+        className="inline-flex items-center rounded-[5px] border border-[#E2E8F0] bg-white p-2 hover:bg-neutral-50 cursor-pointer lg:hidden"
+      >
+        <LogOut className="h-4 w-4" />
+      </button>
+      <ConfirmLogout
+        open={confirmOut}
+        onCancel={() => setConfirmOut(false)}
+        onConfirm={() => {
+          setConfirmOut(false);
+          onLogout();
+        }}
+      />
+    </>
+  );
+}
