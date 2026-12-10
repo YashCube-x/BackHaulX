@@ -13,6 +13,14 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Issues #55/#56: auth-mode decision + mobile/ status
+- What Changed: SUYASH.md only (decision record; no code change)
+- Auth mode decision (#56): DEFAULT = Bearer (localStorage) for local dev and for any deployment where frontend and API are on different hosts (e.g. two `*.trycloudflare.com` subdomains): `SameSite=Lax` cookies are not sent cross-site, so cookie mode silently logs users out there. COOKIE MODE (`NEXT_PUBLIC_AUTH_MODE=cookie`) is recommended only for production behind ONE origin (Next.js rewrite/reverse proxy forwarding `/api` and `/ws` to FastAPI) where HttpOnly cookies + double-submit CSRF remove XSS token theft. Cross-site alternative is `SameSite=None; Secure` + CORS `allow_credentials` with an explicit origin list (backend change, Suryansh). Bearer path is unchanged and stays the fallback for mobile/non-browser clients.
+- Not yet verified: cookie mode end-to-end (login, refresh, RoleGate, mutation, logout, upload) because backend PR #48 (`X-Auth-Mode: cookie`) is not on main. Verify after it merges, then close #44/#56
+- mobile/ status (#55): proposal is to formally DEFER the Expo app (PWA `/driver` is the V1 driver client). `mobile/src/api/client.ts` + `types/contracts.ts` already track the live contract; screens/context are not at parity. Formal deferral needs a PRD.md/MODULES.md edit (shared files, all three logs) — not done here
+- Contract Impact: None
+- Action needed: Suryansh: confirm cookie/CORS settings for prod (single origin vs SameSite=None) and merge #48; Monika: add cookie-mode login/refresh/logout case to e2e after #48; Team: approve deferring mobile/ so Suyash can open the shared-docs PR
+
 ### [2026-12-10] — Issues #42/#43/#44: volumetric cargo, disputes + ratings, cookie auth, geofence override
 - What Changed: frontend/src/lib/api.ts (cargo/volume types, disputes + rate endpoints, optional cookie/CSRF mode via NEXT_PUBLIC_AUTH_MODE=cookie, uploadFile 401 refresh, override_code); components/shipper/{CargoFields,LoadActions}.tsx + ShipperPortalClient.tsx; app/driver (KYC capacity_cbm, trip match volume + curfew toggle, RouteNotices, OtpSheet geofence override); mobile/src/api/client.ts (live API by default, refresh/logout/me, tracking_code type)
 - Contract Impact: Uses endpoints from branch suryansh/v2-optimizer-disputes-security (POST /disputes, GET /disputes/my, POST /consignments/{id}/rate, volume_cbm/cargo_category, override_code). They are NOT in API_CONTRACTS.md on main yet
