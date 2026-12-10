@@ -39,11 +39,11 @@ export default function TrackPage({ params }: { params: Promise<{ id: string }> 
 
 function TrackView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const cid = Number(id);
+  const code = decodeURIComponent(id).trim();
   const sp = useSearchParams();
   const tripParam = sp.get("trip");
   const tripId = tripParam && Number(tripParam) > 0 ? Number(tripParam) : null;
-  const t = useLiveTrack(Number.isFinite(cid) ? cid : 0, tripId);
+  const t = useLiveTrack(code, tripId);
   const link = LINK[t.link];
   const firstName = t.snapshot?.driver_name?.split(" ")[0] ?? null;
 
@@ -53,7 +53,7 @@ function TrackView({ params }: { params: Promise<{ id: string }> }) {
         <ArrowLeft className="h-4 w-4" /> My shipments
       </Link>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-3xl sm:text-4xl">Shipment #{id}</h1>
+        <h1 className="font-display text-3xl sm:text-4xl">Shipment {t.snapshot?.tracking_code ?? (/^\d+$/.test(code) ? `#${code}` : code)}</h1>
         <span role="status" className={`rounded-full px-3 py-1 text-xs font-bold ${link.cls}`}>{link.text}</span>
       </div>
 
