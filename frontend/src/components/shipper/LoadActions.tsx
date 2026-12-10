@@ -1,9 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Box, Camera, FlagTriangleRight, Lock, Star, X } from "lucide-react";
+import {
+  Box,
+  Camera,
+  ExternalLink,
+  FileText,
+  FlagTriangleRight,
+  Lock,
+  Star,
+  X,
+} from "lucide-react";
 import {
   ApiError,
   api,
@@ -15,7 +25,7 @@ import {
 import { categoryLabel } from "./CargoFields";
 
 const DISPUTABLE = new Set(["PICKED_UP", "IN_TRANSIT", "DELIVERED", "SETTLED"]);
-const RATEABLE = new Set(["DELIVERED", "SETTLED"]);
+const DELIVERED_STATUSES = new Set(["DELIVERED", "SETTLED"]);
 const ACTIVE_DISPUTE = new Set(["OPEN", "UNDER_REVIEW"]);
 
 const REASONS: { id: DisputeReason; label: string }[] = [
@@ -48,6 +58,7 @@ export function LoadActions({
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [podOpen, setPodOpen] = useState(false);
   const [rated, setRated] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser-only storage after hydration
@@ -56,14 +67,15 @@ export function LoadActions({
 
   const active = disputes.find((d) => ACTIVE_DISPUTE.has(d.status));
   const latest = disputes[0];
+  const isDelivered = DELIVERED_STATUSES.has(item.status);
   const canDispute = disputesAvailable && DISPUTABLE.has(item.status) && !active;
-  const canRate = disputesAvailable && RATEABLE.has(item.status) && !rated;
+  const canRate = disputesAvailable && isDelivered && !rated;
   const hasSize = item.volume_cbm != null && item.volume_cbm > 0;
   const hasCategory = item.cargo_category && item.cargo_category !== "GENERAL";
 
-  const podUrl = RATEABLE.has(item.status) ? item.pod_photo_url : null;
+  const podUrl = isDelivered ? item.pod_photo_url : null;
 
-  if (!hasSize && !hasCategory && !podUrl && !latest && !canDispute && !canRate) return null;
+  if (!hasSize && !hasCategory && !isDelivered && !latest && !canDispute && !canRate) return null;
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E2E8F0] pt-3">
@@ -86,16 +98,23 @@ export function LoadActions({
         </span>
       )}
 
-      <span className="ml-auto flex items-center gap-2">
+      <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
         {podUrl && (
-          <a
-            href={assetUrl(podUrl)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-9 items-center gap-1 rounded-[5px] border border-[#E2E8F0] px-2.5 text-xs font-bold hover:bg-[#FAFAF7]"
+          <button
+            type="button"
+            onClick={() => setPodOpen(true)}
+            className="inline-flex min-h-9 items-center gap-1 rounded-[5px] border border-[#E2E8F0] bg-white px-2.5 text-xs font-bold hover:bg-[#FAFAF7]"
           >
             <Camera className="h-3.5 w-3.5" /> View e-PoD photo
-          </a>
+          </button>
+        )}
+        {isDelivered && (
+          <Link
+            href={`/invoice/${item.id}`}
+            className="inline-flex min-h-9 items-center gap-1 rounded-[5px] border border-[#E2E8F0] bg-white px-2.5 text-xs font-bold text-[#111111] hover:bg-[#FAFAF7]"
+          >
+            <FileText className="h-3.5 w-3.5" /> View Invoice
+          </Link>
         )}
         {canRate && <RateWidget id={item.id} onDone={() => { setRated(true); onChanged(); }} onAlready={() => setRated(true)} />}
         {canDispute && (
@@ -109,6 +128,14 @@ export function LoadActions({
         )}
       </span>
 
+      {podUrl && (
+        <PodPreviewDialog
+          item={item}
+          podUrl={assetUrl(podUrl)}
+          open={podOpen}
+          onClose={() => setPodOpen(false)}
+        />
+      )}
       <DisputeDialog item={item} open={open} onClose={() => setOpen(false)} onDone={() => { setOpen(false); onChanged(); }} />
     </div>
   );
@@ -165,10 +192,143 @@ function RateWidget({ id, onDone, onAlready }: { id: number; onDone: () => void;
   );
 }
 
+function PortalModal({
+  open,
+  busy = false,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  busy?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only mount gate for the portal
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, busy, onClose]);
+
+  if (!mounted) return null;
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-4"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={() => !busy && onClose()}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+}
+
+function PodPreviewDialog({
+  item,
+  podUrl,
+  open,
+  onClose,
+}: {
+  item: ConsignmentSummary;
+  podUrl: string;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [imgError, setImgError] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset error state when reopening modal
+    setImgError(false);
+    closeRef.current?.focus();
+  }, [open, podUrl]);
+
+  return (
+    <PortalModal open={open} onClose={onClose}>
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pod-preview-title"
+        onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, y: 12, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 8 }}
+        transition={{ duration: 0.18 }}
+        className="w-full max-w-lg rounded-[10px] bg-white p-5 text-[#111111] shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="pod-preview-title" className="text-base font-extrabold">Delivery e-PoD photo</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {item.tracking_code ?? `#${item.id}`} · {item.title}
+            </p>
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-[5px] p-1 text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-4 overflow-hidden rounded-[8px] border border-[#E2E8F0] bg-[#FAFAF7] p-2">
+          {imgError ? (
+            <p role="alert" className="px-3 py-8 text-center text-xs font-medium text-slate-600">
+              Unable to preview the e-PoD image inline. Use &ldquo;Open full image&rdquo; below to view it directly.
+            </p>
+          ) : (
+            /* eslint-disable-next-line @next/next/no-img-element -- external/signed backend upload URL */
+            <img
+              src={podUrl}
+              alt={`Delivery e-PoD photo for ${item.tracking_code ?? `consignment #${item.id}`}`}
+              onError={() => setImgError(true)}
+              className="max-h-[60vh] w-full rounded-[6px] object-contain"
+            />
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          <a
+            href={podUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-[5px] border border-[#E2E8F0] bg-white px-3.5 text-xs font-bold text-[#111111] hover:bg-[#FAFAF7]"
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> Open full image
+          </a>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-10 rounded-[5px] bg-[#111111] px-4 text-xs font-bold text-[#F5C400]"
+          >
+            Close
+          </button>
+        </div>
+      </motion.div>
+    </PortalModal>
+  );
+}
+
 function DisputeDialog({
   item, open, onClose, onDone,
 }: { item: ConsignmentSummary; open: boolean; onClose: () => void; onDone: () => void }) {
-  const [mounted, setMounted] = useState(false);
   const [reason, setReason] = useState<DisputeReason>("DAMAGE");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -177,16 +337,9 @@ function DisputeDialog({
   const first = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only mount gate for the portal
-    setMounted(true);
-  }, []);
-  useEffect(() => {
     if (!open) return;
     first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
+  }, [open]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,88 +363,76 @@ function DisputeDialog({
     }
   };
 
-  if (!mounted) return null;
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={() => !busy && onClose()}
+  return (
+    <PortalModal open={open} busy={busy} onClose={onClose}>
+      <motion.form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dispute-title"
+        onSubmit={submit}
+        onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, y: 12, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 8 }}
+        transition={{ duration: 0.18 }}
+        className="w-full max-w-md rounded-[10px] bg-white p-5 text-[#111111] shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="dispute-title" className="text-base font-extrabold">Report an issue</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {item.tracking_code} · {item.title}. Unsettled payment is put on hold while we review.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-[5px] p-1 text-slate-500 hover:bg-slate-100">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <label htmlFor="dispute-reason" className="mt-4 block text-[11px] font-bold uppercase tracking-wide text-slate-600">What went wrong?</label>
+        <select
+          id="dispute-reason"
+          ref={first}
+          value={reason}
+          onChange={(e) => setReason(e.target.value as DisputeReason)}
+          className="mt-1 w-full rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-2.5 text-sm font-semibold"
         >
-          <motion.form
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="dispute-title"
-            onSubmit={submit}
-            onClick={(e) => e.stopPropagation()}
-            initial={{ opacity: 0, y: 12, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.18 }}
-            className="w-full max-w-md rounded-[10px] bg-white p-5 text-[#111111] shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="dispute-title" className="text-base font-extrabold">Report an issue</h2>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {item.tracking_code} · {item.title}. Unsettled payment is put on hold while we review.
-                </p>
-              </div>
-              <button type="button" onClick={onClose} aria-label="Close" className="rounded-[5px] p-1 text-slate-500 hover:bg-slate-100">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+          {REASONS.map((r) => (
+            <option key={r.id} value={r.id}>{r.label}</option>
+          ))}
+        </select>
 
-            <label htmlFor="dispute-reason" className="mt-4 block text-[11px] font-bold uppercase tracking-wide text-slate-600">What went wrong?</label>
-            <select
-              id="dispute-reason"
-              ref={first}
-              value={reason}
-              onChange={(e) => setReason(e.target.value as DisputeReason)}
-              className="mt-1 w-full rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-2.5 text-sm font-semibold"
-            >
-              {REASONS.map((r) => (
-                <option key={r.id} value={r.id}>{r.label}</option>
-              ))}
-            </select>
+        <label htmlFor="dispute-desc" className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-slate-600">Details</label>
+        <textarea
+          id="dispute-desc"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={4}
+          maxLength={2000}
+          placeholder="Describe what happened"
+          className="mt-1 w-full rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-2.5 text-sm focus:border-[#F5C400] focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
+        />
 
-            <label htmlFor="dispute-desc" className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-slate-600">Details</label>
-            <textarea
-              id="dispute-desc"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={4}
-              maxLength={2000}
-              placeholder="Describe what happened"
-              className="mt-1 w-full rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-2.5 text-sm focus:border-[#F5C400] focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
-            />
+        <label htmlFor="dispute-photo" className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-slate-600">
+          Photo evidence <span className="font-medium normal-case text-slate-500">(optional)</span>
+        </label>
+        <input
+          id="dispute-photo"
+          type="file"
+          accept="image/*"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          className="mt-1 block w-full text-xs file:mr-3 file:rounded-[5px] file:border-0 file:bg-[#111111] file:px-3 file:py-2 file:text-xs file:font-bold file:text-[#F5C400]"
+        />
 
-            <label htmlFor="dispute-photo" className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-slate-600">
-              Photo evidence <span className="font-medium normal-case text-slate-500">(optional)</span>
-            </label>
-            <input
-              id="dispute-photo"
-              type="file"
-              accept="image/*"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="mt-1 block w-full text-xs file:mr-3 file:rounded-[5px] file:border-0 file:bg-[#111111] file:px-3 file:py-2 file:text-xs file:font-bold file:text-[#F5C400]"
-            />
+        {err && <p role="alert" className="mt-3 rounded-[8px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{err}</p>}
 
-            {err && <p role="alert" className="mt-3 rounded-[8px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{err}</p>}
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={onClose} disabled={busy} className="min-h-11 rounded-[5px] border border-[#111111]/20 px-4 text-sm font-bold">Cancel</button>
-              <button type="submit" disabled={busy} className="min-h-11 rounded-[5px] bg-[#111111] px-4 text-sm font-bold text-[#F5C400] disabled:opacity-60">
-                {busy ? "Submitting…" : "Submit report"}
-              </button>
-            </div>
-          </motion.form>
-        </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={busy} className="min-h-11 rounded-[5px] border border-[#111111]/20 px-4 text-sm font-bold">Cancel</button>
+          <button type="submit" disabled={busy} className="min-h-11 rounded-[5px] bg-[#111111] px-4 text-sm font-bold text-[#F5C400] disabled:opacity-60">
+            {busy ? "Submitting…" : "Submit report"}
+          </button>
+        </div>
+      </motion.form>
+    </PortalModal>
   );
 }

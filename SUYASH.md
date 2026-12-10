@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase (2026-12-09):** Landing redesigned to the reference layout (brand colors kept). Before that (2026-12-08): Landing redesign + Driver **PWA** (`/driver`) + 3D truck load planner (Three.js). PWA-first: `mobile/` (Expo) is paused. Earlier phases: Phase 1–2 — Modules 5 & 6 (`frontend/`) and Module 8 (`mobile/`) styled with Rapido-inspired Yellow & White aesthetic, Demo Mode ON by default, and verified against `API_CONTRACTS.md`.
-- **Next Up:** (Modules 8 trip execution and 9 tracking done, PRs open) integration against live FastAPI + WebSocket endpoints.
+- **Active Phase (2026-12-10):** Module 6 Shipper Portal updated with `/invoice/[id]` link and inline e-PoD photo preview modal on delivered loads (`suyash/m6-shipper-invoice-epod-preview`).
+- **Next Up:** Merge Suryansh's PR #101/#102 for `pod_photo_url` on `/consignments/my`, then live integration & E2E verification.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 6: Shipper e-PoD preview modal & View Invoice link (refs #103)
+- What Changed: `frontend/src/components/shipper/LoadActions.tsx` (added **View Invoice** link to `/invoice/[id]` on `DELIVERED`/`SETTLED` cards, upgraded **View e-PoD photo** to open an inline `PodPreviewDialog` modal with image fallback + **Open full image** link via shared `PortalModal`)
+- Contract Impact: None (uses existing `/invoice/[id]` route from PR #83 and optional `pod_photo_url` from PR #101/#102)
+- Action needed: Suryansh: merge #101/#102 so `pod_photo_url` populates on `/consignments/my`; Monika: verify **View Invoice** and **View e-PoD photo** modal on `/shipper` after merge
 
 ### [2026-12-10] — Module 6: e-PoD photo on Shipper Portal (Fixes #103)
 - What Changed: frontend/src/lib/api.ts (`pod_photo_url?` on ConsignmentSummary, `assetUrl()` helper), frontend/src/components/shipper/LoadActions.tsx ("View e-PoD photo" link on DELIVERED/SETTLED loads, hidden when field absent)
