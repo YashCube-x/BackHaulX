@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Navbar: profile circle + Login/Register
+- What Changed: frontend/src/components/Navbar.tsx (signed-in: initials circle linking to role dashboard + small logout icon; signed-out: Login / Register)
+- Contract Impact: None
+- Action needed: None
+
 ### [2026-12-10] — Auth pages polish, logout dialog fix, favicon
 - What Changed: frontend/src/app/(site)/login + register (white bg, consistent corners), components/SiteFooter.tsx (slim strip on auth pages), components/Navbar.tsx (signed-out header on /login and /register), components/ConfirmLogout.tsx (portal to body, fixes map overlapping the dialog), app/favicon.ico (brand truck)
 - Contract Impact: None
