@@ -140,6 +140,15 @@ async def test_websocket_receives_location_and_status_events(
                 ):
                     pass
 
+            # Cross-origin cookie JWT must be rejected
+            with pytest.raises(Exception):
+                with sync_client.websocket_connect(
+                    f"/ws/track/{trip.id}",
+                    cookies={"bhx_access_token": seller_token},
+                    headers={"origin": "https://evil.example.com"},
+                ):
+                    pass
+
             # Shipper of a consignment on the trip and ADMIN are allowed via JWT
             with sync_client.websocket_connect(
                 f"/ws/track/{trip.id}?token={seller_token}"

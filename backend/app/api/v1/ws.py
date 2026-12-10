@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import (
     ACCESS_COOKIE_NAME,
@@ -45,7 +46,13 @@ async def track_trip_websocket(websocket: WebSocket, trip_id: int) -> None:
     token = websocket.query_params.get("token")
     ws_token = websocket.query_params.get("ws_token")
     if not token and ws_token is None:
-        token = websocket.cookies.get(ACCESS_COOKIE_NAME)
+        cookie_token = websocket.cookies.get(ACCESS_COOKIE_NAME)
+        if cookie_token:
+            origin = websocket.headers.get("origin")
+            if origin and origin not in get_settings().cors_origins:
+                await websocket.close(code=1008, reason="Cross-origin WebSocket rejected")
+                return
+            token = cookie_token
 
     token_payload: dict | None = None
     if token:

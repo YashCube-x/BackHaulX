@@ -14,7 +14,7 @@
 ## Change Log (Newest First)
 
 ### [2026-12-10] — Module 7 Security: Enforce `ws_token` or Authorized JWT on `/ws/track/{trip_id}` (Fixes #97)
-- What Changed: `backend/app/api/v1/ws.py` (require valid trip-scoped `ws_token` or JWT of owning driver, assigned consignment shipper, or `ADMIN` for `ASSIGNED`/`IN_PROGRESS` trips; close unauthorized sockets with `1008`), `backend/app/core/security.py` (bounded TTL-evicted `_revoked_jtis` memory fallback), `backend/app/services/realtime.py` (`clear_trip_location`), `backend/tests/test_m7_realtime_ws.py` (added unauthenticated, wrong-trip `ws_token`, unrelated-user JWT rejection, and shipper/admin/driver acceptance assertions).
+- What Changed: `backend/app/api/v1/ws.py` (require valid trip-scoped `ws_token` or JWT of owning driver, assigned consignment shipper, or `ADMIN` for `ASSIGNED`/`IN_PROGRESS` trips, plus `cors_origins` Origin allow-list check on cookie-authenticated WebSockets; close unauthorized sockets with `1008`), `backend/app/core/security.py` (bounded TTL-evicted `_revoked_jtis` memory fallback), `backend/app/services/realtime.py` (`clear_trip_location`), `backend/tests/test_m7_realtime_ws.py` (added unauthenticated, wrong-trip `ws_token`, unrelated-user JWT, cross-origin cookie rejection, and shipper/admin/driver acceptance assertions; verified 5x consecutive stability + `45 passed` full suite).
 - Contract Impact: None (enforces existing `API_CONTRACTS.md` §4 `ws_token` / `token` contract).
 - Action needed: Suyash / Monika: review & merge `suryansh/fix-97-ws-auth`, then re-test and close `#97`.
 
