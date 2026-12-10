@@ -8,13 +8,18 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 11 GST / Trip Invoice UI (`/invoice`, `/invoice/[id]`) rebased on `origin/main` & verified against real backend (`alembic upgrade head` + `app.seed` + `uvicorn` + `next start`); PR #82 (`/hub`) merged & `#50` closed; PR #83 open.
+- **Active Phase:** Local Docker Compose stack (`infra/docker-compose.yml`) rebased onto `origin/main` for issue #52; PR #82 (`/hub`) and PR #83 (`/invoice`) merged (`#50`, `#51` closed); PR #84 open (`docker compose config / up` unverified locally because `docker` CLI is absent).
 - **Next Up:**
-  1. Merge PR #83 (`/invoice`), rebase/merge PR #84 (`infra/`) and PR #87 (`e2e/`).
+  1. Merge PR #84 (`infra/`) and rebase/merge PR #87 (`e2e/`).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Infra: Isolated Local Docker Compose Stack (Refs #52)
+- What Changed: `infra/docker-compose.yml`, `infra/frontend.Dockerfile`, `infra/.env.example`, `infra/README.md`, `MONIKA.md` — defined isolated `postgis` (`postgis/postgis:16-3.4`), `redis` (`redis:7-alpine`), `backend` (`../backend/Dockerfile`), and `frontend` (`infra/frontend.Dockerfile`) services with healthchecks, persistent named volumes, configurable project name/ports, and `.env.example`-safe defaults.
+- Contract Impact: None
+- Action needed: Suryansh: confirm service ports/seed flow (`alembic upgrade head && python -m app.seed`), run `docker compose -f infra/docker-compose.yml config` and `up` on a machine with Docker installed, and review PR #84 (`Refs #52`). Note: `docker` CLI is not available on Monika's machine, so compose was never booted locally.
 
 ### [2026-12-10] — Module 11: GST / Trip Invoice UI & PDF Export (Refs #51)
 - What Changed: `frontend/src/components/invoice/invoiceApi.ts`, `frontend/src/components/invoice/InvoiceView.tsx`, `frontend/src/app/invoice/page.tsx`, `frontend/src/app/invoice/[id]/page.tsx`, `MONIKA.md` — added `/invoice` & `/invoice/[id]` gated by `RoleGate` (`SELLER`, `CUSTOMER`, `DRIVER`, `ADMIN`), displaying backend-returned GST/SAC `996511`/savings totals, signed `pod_photo_url`, `@media print` / `window.print()` PDF export, and `403`/`404`/network error states, with single-flight 401 token refresh and cookie/CSRF handling matching `api.ts`.
