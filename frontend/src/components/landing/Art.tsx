@@ -96,20 +96,24 @@ export function RoadArt({ className }: { className?: string }) {
   );
 }
 
-export function ShipArt({ className }: { className?: string }) {
-  const colors = [Y, "#FAFAF7", "#8a6f00", Y, "#d9d9d4", Y];
+export function TrackArt({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden>
       <rect width="320" height="240" fill="#1d1d1d" />
-      <path d="M0 168q40-14 80 0t80 0 80 0 80 0v72H0z" fill="#262626" />
-      {[0, 1, 2].map((r) =>
-        [0, 1, 2, 3, 4].map((c) => (
-          <rect key={`${r}${c}`} x={64 + c * 38} y={84 - r * 22} width="34" height="19" rx="2" fill={colors[(r * 5 + c) % colors.length]} />
-        )),
-      )}
-      <path d="M40 112h240l-26 52H72z" fill="#FAFAF7" />
-      <path d="M72 164h182l-6 10H80z" fill={Y} />
-      <path d="M0 192q40-14 80 0t80 0 80 0 80 0v48H0z" fill="#111" opacity="0.7" />
+      <g stroke="#2e2e2e" strokeWidth="2">
+        <path d="M0 60h320M0 120h320M0 180h320M60 0v240M140 0v240M220 0v240M290 0v240" />
+      </g>
+      <path d="M80 170C120 170 120 125 160 125S190 85 230 85" fill="none" stroke={Y} strokeWidth="5" strokeLinecap="round" strokeDasharray="2 12" />
+      <circle cx="80" cy="170" r="9" fill="#FAFAF7" stroke={Y} strokeWidth="4" />
+      <g transform="translate(230 100)">
+        <circle r="30" fill={Y} opacity="0.18" />
+        <path d="M0 22C-14 6-16-4-16-12a16 16 0 0132 0c0 8-2 18-16 34z" transform="translate(0 -14)" fill={Y} />
+        <circle cy="-26" r="6" fill={INK} />
+      </g>
+      <g transform="translate(140 140)">
+        <rect x="-26" y="-22" width="52" height="30" rx="6" fill="#FAFAF7" />
+        <path d="M-14-6l8 8 16-16" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
     </svg>
   );
 }

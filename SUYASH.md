@@ -18,6 +18,11 @@
 - Contract Impact: None
 - Action needed: Monika: switch `/hub` (hubApi.ts) and `/invoice` (invoiceApi.ts) from raw fetch to `import { request } from "@/lib/api"` (blob/PDF downloads may keep fetch but must add credentials + CSRF); Suryansh: same for `/admin` (adminApi.ts, #76)
 
+### [2026-12-10] — Module 5: landing page, ship image replaced with live-tracking art
+- What Changed: frontend/src/components/landing/Art.tsx (ShipArt removed, new TrackArt), frontend/src/app/(site)/page.tsx (services card now "Live tracking & e-PoD", "Quick response" circle uses TrackArt)
+- Contract Impact: None
+- Action needed: None
+
 ### [2026-12-10] — Module 6: e-PoD photo on Shipper Portal (Fixes #103)
 - What Changed: frontend/src/lib/api.ts (`pod_photo_url?` on ConsignmentSummary, `assetUrl()` helper), frontend/src/components/shipper/LoadActions.tsx ("View e-PoD photo" link on DELIVERED/SETTLED loads, hidden when field absent)
 - Contract Impact: Consumes additive `pod_photo_url` from contract PR #101 / backend PR #102 (both still open; UI is a no-op until they merge)
