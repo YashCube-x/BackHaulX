@@ -17,6 +17,13 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — QA Retest: PR #86 (`suyash/fix-70-81-ui`) & Phase 1 Log Folded (Supersedes PR #77)
+- What Changed: `MONIKA.md` — 0 new bugs filed; retested PR #86 at `375x812` & `1440x900` against isolated SQLite backend + `next start` and closed **#70, #71, #78, #79, #80, #81** (Suyash). Also folded Phase 1 QA run log (16 bugs filed: #65, #66, #67, #68, #69, #72, #73, #74, #75, #76 — Suryansh; #70, #71, #78, #79, #80, #81 — Suyash) so PR #77 can close cleanly.
+- Contract Impact: None
+- Action needed:
+  - Suyash: merge PR #86 (all 6 verified issues closed).
+  - Suryansh: merge PRs #47, #34, #48 (unblocks retesting #32, #42–#44, #65, #66, #68, plus real-backend verification for PR #82 `/hub` & PR #83 `/invoice`); fix #67, #69, #72–#76.
+
 ### [2026-12-10] — QA/E2E: Persistent Playwright E2E Test Suite (Refs #54)
 - What Changed: `e2e/package.json`, `e2e/tsconfig.json`, `e2e/.gitignore`, `e2e/playwright.config.ts`, `e2e/start_isolated_backend.py`, `e2e/README.md`, `e2e/tests/{01-landing-quote,02-end-to-end-corridor,03-admin-kyc-staff-reassign}.spec.ts`, `.github/workflows/e2e.yml`, `MONIKA.md` — added repeatable Playwright E2E suite against an isolated temporary SQLite backend (`127.0.0.1:8100`) and Next.js (`127.0.0.1:3100`) with `retain-on-failure` traces/screenshots; CI runs `next build` + `next start` (non-overlapping with `ci.yml`).
 - Contract Impact: None
