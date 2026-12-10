@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -55,6 +55,7 @@ from app.services.pricing import compute_consignment_quote
 from app.services.realtime import realtime_hub
 from app.services.state_machine import ensure_consignment_transition
 from app.services.trip_sync import recalculate_trip_after_consignment_change
+from app.services.uploads import sign_upload_url
 
 router = APIRouter(prefix="/consignments", tags=["Consignments"])
 
@@ -80,6 +81,12 @@ def _validate_pod_url(url: str) -> str:
 
 
 def _to_summary(item: Consignment) -> ConsignmentSummary:
+    pod_loaded = "pod_record" not in inspect(item).unloaded
+    raw_pod_url = (
+        item.pod_record.pod_photo_url
+        if pod_loaded and item.pod_record is not None
+        else None
+    )
     return ConsignmentSummary(
         id=item.id,
         tracking_code=item.tracking_code,
@@ -101,6 +108,7 @@ def _to_summary(item: Consignment) -> ConsignmentSummary:
         length_cm=item.length_cm,
         width_cm=item.width_cm,
         height_cm=item.height_cm,
+        pod_photo_url=sign_upload_url(raw_pod_url) if raw_pod_url else None,
     )
 
 
@@ -210,6 +218,7 @@ async def list_my_consignments(
     """List consignments belonging to the authenticated seller/customer."""
     res = await db.execute(
         select(Consignment)
+        .options(selectinload(Consignment.pod_record))
         .where(Consignment.shipper_id == current_user.id)
         .order_by(Consignment.created_at.desc(), Consignment.id.desc())
     )

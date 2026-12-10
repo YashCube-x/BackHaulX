@@ -243,4 +243,19 @@ async def test_state_machine_otp_pod_and_full_journey(
     assert tjson["vehicle_reg"] == "UP-80-BT-9999"
     assert tjson["route_polyline"]
 
+    # 11. Shipper's /consignments/my includes signed pod_photo_url readable by browser <img>
+    my_res = await client.get(
+        "/api/v1/consignments/my",
+        headers={"Authorization": f"Bearer {seller_token}"},
+    )
+    assert my_res.status_code == 200
+    my_item = next(item for item in my_res.json() if item["id"] == cid)
+    signed_pod = my_item["pod_photo_url"]
+    assert signed_pod is not None
+    assert signed_pod.startswith(pod_url)
+    assert "sig=" in signed_pod and "exp=" in signed_pod
+
+    pod_fetch = await client.get(signed_pod)
+    assert pod_fetch.status_code == 200
+
     get_settings.cache_clear()

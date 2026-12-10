@@ -93,6 +93,7 @@ class ConsignmentSummary(BaseModel):
     length_cm: float | None = None
     width_cm: float | None = None
     height_cm: float | None = None
+    pod_photo_url: str | None = None
 
 
 class DriverConsignmentItem(BaseModel):
@@ -116,6 +117,7 @@ class DriverConsignmentItem(BaseModel):
     length_cm: float | None = None
     width_cm: float | None = None
     height_cm: float | None = None
+    pod_photo_url: str | None = None
 
 
 class ConsignmentTrackResponse(BaseModel):
