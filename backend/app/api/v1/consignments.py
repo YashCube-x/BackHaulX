@@ -5,7 +5,7 @@ import hmac
 import secrets
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,11 +50,13 @@ from app.schemas.consignment import (
     QuoteResponse,
 )
 from app.services.escrow import record_escrow_event
+from app.services.notifications import build_tracking_url
 from app.services.geo import encode_polyline, fetch_osrm_route, haversine_m
 from app.services.pricing import compute_consignment_quote
 from app.services.realtime import realtime_hub
 from app.services.state_machine import ensure_consignment_transition
 from app.services.trip_sync import recalculate_trip_after_consignment_change
+from app.tasks import enqueue_notification
 
 router = APIRouter(prefix="/consignments", tags=["Consignments"])
 
@@ -128,6 +130,7 @@ async def get_quote(body: QuoteRequest) -> QuoteResponse:
 @router.post("", response_model=CreateConsignmentResponse, status_code=201)
 async def create_consignment(
     body: CreateConsignmentRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(
         require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)
     ),
@@ -190,6 +193,20 @@ async def create_consignment(
     )
     await db.commit()
     await db.refresh(consignment)
+
+    enqueue_notification(
+        consignment_id=consignment.id,
+        user_id=current_user.id,
+        recipient=current_user.phone_normalized or current_user.phone,
+        channel="WHATSAPP",
+        template="BOOKING_TRACKING_LINK",
+        variables={
+            "tracking_code": consignment.tracking_code,
+            "track_url": build_tracking_url(consignment.tracking_code),
+        },
+        background_tasks=background_tasks,
+        db=db,
+    )
 
     return CreateConsignmentResponse(
         id=consignment.id,
