@@ -36,6 +36,10 @@ const STATUS_STYLES: Record<
     label: "Cancelled",
     classes: "bg-rose-50 text-rose-700 border-rose-200",
   },
+  EXPIRED: {
+    label: "Expired",
+    classes: "bg-amber-50 text-amber-800 border-amber-200",
+  },
 };
 
 export function StatusBadge({ status }: { status: ConsignmentStatus }) {
