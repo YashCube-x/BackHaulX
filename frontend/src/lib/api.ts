@@ -82,6 +82,8 @@ export interface DriverKycRequest {
   license_no: string;
   vehicle_reg: string;
   capacity_kg: number;
+  /** Cargo volume of the vehicle in m3 (backend default 36). */
+  capacity_cbm?: number;
   doc_url: string;
 }
 
@@ -114,7 +116,33 @@ export interface QuoteResponse {
   savings_pct: number;
 }
 
-export interface CreateConsignmentRequest {
+export type CargoCategory =
+  | "GENERAL"
+  | "FOOD"
+  | "PERISHABLE"
+  | "HAZARDOUS"
+  | "FRAGILE"
+  | "HEAVY_INDUSTRIAL";
+
+export const CARGO_CATEGORIES: CargoCategory[] = [
+  "GENERAL",
+  "FOOD",
+  "PERISHABLE",
+  "HAZARDOUS",
+  "FRAGILE",
+  "HEAVY_INDUSTRIAL",
+];
+
+/** Optional 3D size / category fields shared by consignment payloads. */
+export interface CargoDims {
+  length_cm?: number | null;
+  width_cm?: number | null;
+  height_cm?: number | null;
+  volume_cbm?: number | null;
+  cargo_category?: CargoCategory;
+}
+
+export interface CreateConsignmentRequest extends CargoDims {
   title: string;
   weight_kg: number;
   pickup_name: string;
@@ -136,7 +164,7 @@ export interface CreateConsignmentResponse {
   delivery_otp: string;
 }
 
-export interface ConsignmentSummary {
+export interface ConsignmentSummary extends CargoDims {
   id: number;
   tracking_code: string;
   title: string;
@@ -209,6 +237,10 @@ export interface TripMatchRequest {
   vehicle_capacity_kg: number;
   deadline_minutes: number;
   buffer_meters: number;
+  /** Vehicle cargo volume in m3 for the 3D capacity check. */
+  vehicle_capacity_cbm?: number;
+  allowed_cargo_categories?: CargoCategory[];
+  enforce_curfew_windows?: boolean;
 }
 
 export interface TripEconomics {
@@ -260,6 +292,8 @@ export interface PickupVerifyRequest {
   otp: string;
   lat: number;
   lon: number;
+  /** Ops Admin geofence override code, sent after a 400 GEOFENCE_VIOLATION. */
+  override_code?: string;
 }
 
 export interface DeliverVerifyRequest {
@@ -267,6 +301,44 @@ export interface DeliverVerifyRequest {
   pod_photo_url: string;
   lat: number;
   lon: number;
+  override_code?: string;
+}
+
+// --- C2. Disputes and driver ratings ---
+
+export type DisputeReason = "DAMAGE" | "SHORTAGE" | "WRONG_ITEM" | "DELAY" | "OTHER";
+export type DisputeStatus = "OPEN" | "UNDER_REVIEW" | "RESOLVED_REFUND" | "RESOLVED_RELEASE" | string;
+
+export interface RaiseDisputeRequest {
+  consignment_id: number;
+  reason: DisputeReason;
+  description: string;
+  evidence_url?: string;
+}
+
+export interface Dispute {
+  id: number;
+  consignment_id: number;
+  trip_id: number | null;
+  raised_by_user_id: number;
+  reason: DisputeReason;
+  description: string;
+  evidence_url: string | null;
+  status: DisputeStatus;
+  resolution_notes: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface RateDriverRequest {
+  score: number;
+  comment?: string;
+}
+
+export interface RateDriverResponse {
+  id: number;
+  score: number;
+  reliability_score: number;
 }
 
 // --- D. WebSocket Payloads ---
@@ -371,6 +443,31 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, errPayload);
 }
 
+/**
+ * HttpOnly cookie sessions (issue #44). Off by default so the app keeps working against a backend
+ * that has no cookie support; set NEXT_PUBLIC_AUTH_MODE=cookie once the backend with `X-Auth-Mode: cookie`
+ * and CORS credentials is deployed. Bearer tokens are still sent when present.
+ */
+const COOKIE_MODE = process.env.NEXT_PUBLIC_AUTH_MODE === "cookie";
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/** Extra fetch options for cookie mode: send cookies, tag auth calls, add the CSRF header on writes. */
+function cookieInit(method: string, path: string): { credentials?: RequestCredentials; headers: Record<string, string> } {
+  if (!COOKIE_MODE) return { headers: {} };
+  const headers: Record<string, string> = {};
+  if (path.startsWith("/api/v1/auth/")) headers["X-Auth-Mode"] = "cookie";
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase())) {
+    const csrf = readCookie("bhx_csrf");
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+  }
+  return { credentials: "include", headers };
+}
+
 let legacyCleaned = false;
 
 const NETWORK_ERROR = {
@@ -389,12 +486,15 @@ function refreshSession(): Promise<boolean> {
   if (refreshing) return refreshing;
   refreshing = (async () => {
     const refresh = typeof window === "undefined" ? null : window.localStorage.getItem(REFRESH_KEY);
-    if (!refresh) return false;
+    // In cookie mode the refresh token travels as an HttpOnly cookie, so no stored token is needed.
+    if (!refresh && !COOKIE_MODE) return false;
     try {
+      const ck = cookieInit("POST", "/api/v1/auth/refresh");
       const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refresh }),
+        credentials: ck.credentials,
+        headers: { "Content-Type": "application/json", ...ck.headers },
+        body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
       });
       if (res.ok) {
         const data = (await res.json()) as LoginResponse;
@@ -429,14 +529,17 @@ async function request<T>(path: string, options: RequestInit = {}, retried = fal
     headers["Authorization"] = `Bearer ${token}`;
   }
 
+  const ck = cookieInit(options.method ?? "GET", path);
+  Object.assign(headers, ck.headers);
+
   let res: Response;
   try {
-    res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+    res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers, credentials: ck.credentials });
   } catch {
     // Real network failure: show it, never substitute fake data.
     throw new ApiError(0, { ...NETWORK_ERROR });
   }
-  if (res.status === 401 && token && !retried && !path.startsWith("/api/v1/auth/")) {
+  if (res.status === 401 && (token || COOKIE_MODE) && !retried && !path.startsWith("/api/v1/auth/")) {
     // Access token expired: rotate once and replay the request.
     if (await refreshSession()) return request<T>(path, options, true);
   }
@@ -481,12 +584,14 @@ export const api = {
     // Capture the tokens, sign out locally first (so the UI can navigate at once), then revoke.
     const access = getAccessToken();
     const refresh = window.localStorage.getItem(REFRESH_KEY);
+    const ck = cookieInit("POST", "/api/v1/auth/logout"); // read the CSRF cookie before anything clears
     clearAuthSession();
-    if (!access) return;
+    if (!access && !COOKIE_MODE) return;
     try {
       await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${access}` },
+        credentials: ck.credentials,
+        headers: { "Content-Type": "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}), ...ck.headers },
         body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
       });
     } catch {
@@ -512,24 +617,27 @@ export const api = {
   },
 
   /** POST /api/v1/uploads (A2). Returns the url to send as doc_url / pod_photo_url. */
-  async uploadFile(file: File, purpose: UploadPurpose): Promise<UploadResponse> {
+  async uploadFile(file: File, purpose: UploadPurpose, retried = false): Promise<UploadResponse> {
     const form = new FormData();
     form.append("purpose", purpose);
     form.append("file", file);
     const token = getAccessToken();
+    const ck = cookieInit("POST", "/api/v1/uploads");
     let res: Response;
     try {
       res = await fetch(`${API_BASE_URL}/api/v1/uploads`, {
         method: "POST",
+        credentials: ck.credentials,
         // No Content-Type: the browser sets the multipart boundary itself.
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...ck.headers },
         body: form,
       });
     } catch {
-      throw new ApiError(0, {
-        error_code: "NETWORK_ERROR",
-        message: "Could not reach the server. Check your connection and try again.",
-      });
+      throw new ApiError(0, { ...NETWORK_ERROR });
+    }
+    // Same expiry handling as request(): rotate once, then replay.
+    if (res.status === 401 && (token || COOKIE_MODE) && !retried && (await refreshSession())) {
+      return api.uploadFile(file, purpose, true);
     }
     if (!res.ok) throw await toApiError(res);
     return (await res.json()) as UploadResponse;
@@ -600,6 +708,22 @@ export const api = {
 
   async sendTripLocation(tripId: number, body: TripLocationRequest): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>(`/api/v1/trips/${tripId}/location`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  // Disputes and ratings (issue #43)
+  async raiseDispute(body: RaiseDisputeRequest): Promise<Dispute> {
+    return request<Dispute>("/api/v1/disputes", { method: "POST", body: JSON.stringify(body) });
+  },
+
+  async getMyDisputes(): Promise<Dispute[]> {
+    return request<Dispute[]>("/api/v1/disputes/my", { method: "GET" });
+  },
+
+  async rateDriver(consignmentId: number, body: RateDriverRequest): Promise<RateDriverResponse> {
+    return request<RateDriverResponse>(`/api/v1/consignments/${consignmentId}/rate`, {
       method: "POST",
       body: JSON.stringify(body),
     });

@@ -30,6 +30,18 @@ export interface BroadcastForm {
   destination: string;
   capacityKg: number;
   deadlineMinutes: number;
+  /** Truck cargo volume in m3 for the 3D capacity check. */
+  capacityCbm?: number;
+  /** Avoid city heavy-truck no-entry hours when planning. */
+  enforceCurfew?: boolean;
+}
+
+/** A stop inside a city no-entry zone (route_steps `no_entry_zone` / `hub_handoff_recommended`). */
+export interface RouteNotice {
+  city: string;
+  stop: string;
+  type: string;
+  handoff: boolean;
 }
 
 interface DriverState {
@@ -40,6 +52,7 @@ interface DriverState {
   tripId: number | null;
   matched: ConsignmentSummary[];
   economics: TripEconomics | null;
+  routeNotices: RouteNotice[];
   selectedIds: number[];
   lastForm: BroadcastForm | null;
   mapsUrl: string | null;
@@ -60,8 +73,8 @@ interface DriverState {
   sentCount: number;
   gpsError: string | null;
   setStreaming: (v: boolean) => void;
-  verifyPickup: (consignmentId: number, otp: string) => Promise<void>;
-  verifyDelivery: (consignmentId: number, otp: string, podPhotoUrl: string) => Promise<void>;
+  verifyPickup: (consignmentId: number, otp: string, overrideCode?: string) => Promise<void>;
+  verifyDelivery: (consignmentId: number, otp: string, podPhotoUrl: string, overrideCode?: string) => Promise<void>;
   setOnline: (v: boolean) => void;
   toggleSelected: (id: number) => void;
   broadcast: (form: BroadcastForm) => Promise<void>;
@@ -80,6 +93,22 @@ export function useDriver(): DriverState {
   return v;
 }
 
+/** Pull city no-entry notices out of the optimizer's route steps. */
+function noticesFrom(steps: Array<Record<string, unknown>> | undefined): RouteNotice[] {
+  const out: RouteNotice[] = [];
+  for (const s of steps ?? []) {
+    const city = typeof s.no_entry_zone === "string" ? s.no_entry_zone : null;
+    if (!city) continue;
+    out.push({
+      city,
+      stop: typeof s.name === "string" ? s.name : city,
+      type: typeof s.type === "string" ? s.type : "STOP",
+      handoff: s.hub_handoff_recommended === true,
+    });
+  }
+  return out;
+}
+
 function hub(name: string) {
   return CITY_HUBS.find((h) => h.name === name) ?? CITY_HUBS[0];
 }
@@ -90,6 +119,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   const [tripId, setTripId] = useState<number | null>(null);
   const [matched, setMatched] = useState<ConsignmentSummary[]>([]);
   const [economics, setEconomics] = useState<TripEconomics | null>(null);
+  const [routeNotices, setRouteNotices] = useState<RouteNotice[]>([]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [lastForm, setLastForm] = useState<BroadcastForm | null>(null);
   const [mapsUrl, setMapsUrl] = useState<string | null>(null);
@@ -197,7 +227,10 @@ export function DriverProvider({ children }: { children: ReactNode }) {
         vehicle_capacity_kg: form.capacityKg,
         deadline_minutes: form.deadlineMinutes,
         buffer_meters: 15000,
+        ...(form.capacityCbm ? { vehicle_capacity_cbm: form.capacityCbm } : {}),
+        ...(form.enforceCurfew ? { enforce_curfew_windows: true } : {}),
       });
+      setRouteNotices(noticesFrom(res.route_steps));
       setTripId(res.trip_id);
       setMatched(res.matched_consignments);
       setEconomics(res.economics);
@@ -268,22 +301,28 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   }, [gps.fix]);
 
   const verifyPickup = useCallback(
-    async (consignmentId: number, otp: string) => {
+    async (consignmentId: number, otp: string, overrideCode?: string) => {
       const f = requireFix();
-      const res = await api.verifyPickup(consignmentId, { otp, lat: f.lat, lon: f.lon });
+      const res = await api.verifyPickup(consignmentId, {
+        otp,
+        lat: f.lat,
+        lon: f.lon,
+        ...(overrideCode ? { override_code: overrideCode } : {}),
+      });
       setProgress((p) => ({ ...p, [consignmentId]: res.status }));
     },
     [requireFix]
   );
 
   const verifyDelivery = useCallback(
-    async (consignmentId: number, otp: string, podPhotoUrl: string) => {
+    async (consignmentId: number, otp: string, podPhotoUrl: string, overrideCode?: string) => {
       const f = requireFix();
       const res = await api.verifyDelivery(consignmentId, {
         otp,
         pod_photo_url: podPhotoUrl,
         lat: f.lat,
         lon: f.lon,
+        ...(overrideCode ? { override_code: overrideCode } : {}),
       });
       setProgress((p) => ({ ...p, [consignmentId]: res.status }));
       setSettlement((p) => ({ ...p, [consignmentId]: res.settlement_status }));
@@ -311,6 +350,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       tripId,
       matched,
       economics,
+      routeNotices,
       selectedIds,
       lastForm,
       mapsUrl,
@@ -338,7 +378,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       refresh,
     }),
     [
-      phase, tripId, matched, economics, selectedIds, lastForm, mapsUrl,
+      phase, tripId, matched, economics, routeNotices, selectedIds, lastForm, mapsUrl,
       advanceAmount, online, error, confirming, hydrating, toggleSelected, broadcast, confirm, decline, refresh,
       acceptedIds, progress, settlement, sharing, gps.fix, gps.lastSentAt,
       gps.sentCount, gps.error, verifyPickup, verifyDelivery,

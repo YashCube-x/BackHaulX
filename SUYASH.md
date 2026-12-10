@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Issues #42/#43/#44: volumetric cargo, disputes + ratings, cookie auth, geofence override
+- What Changed: frontend/src/lib/api.ts (cargo/volume types, disputes + rate endpoints, optional cookie/CSRF mode via NEXT_PUBLIC_AUTH_MODE=cookie, uploadFile 401 refresh, override_code); components/shipper/{CargoFields,LoadActions}.tsx + ShipperPortalClient.tsx; app/driver (KYC capacity_cbm, trip match volume + curfew toggle, RouteNotices, OtpSheet geofence override); mobile/src/api/client.ts (live API by default, refresh/logout/me, tracking_code type)
+- Contract Impact: Uses endpoints from branch suryansh/v2-optimizer-disputes-security (POST /disputes, GET /disputes/my, POST /consignments/{id}/rate, volume_cbm/cargo_category, override_code). They are NOT in API_CONTRACTS.md on main yet
+- Action needed: Suryansh: merge API_CONTRACTS.md for v2 features first, then the backend; Suyash: set NEXT_PUBLIC_AUTH_MODE=cookie only after backend CORS allows credentials; Monika: retest after backend merge
+
 ### [2026-12-10] — Navbar: profile circle + Login/Register
 - What Changed: frontend/src/components/Navbar.tsx (signed-in: initials circle linking to role dashboard + small logout icon; signed-out: Login / Register)
 - Contract Impact: None

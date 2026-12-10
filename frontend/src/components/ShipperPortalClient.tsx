@@ -21,8 +21,11 @@ import {
   ApiError,
   ConsignmentSummary,
   CreateConsignmentResponse,
+  Dispute,
   QuoteResponse,
 } from "@/lib/api";
+import { CargoFields, EMPTY_CARGO, cargoPayload, type CargoValue } from "@/components/shipper/CargoFields";
+import { LoadActions } from "@/components/shipper/LoadActions";
 import { CITY_HUBS } from "@/lib/corridors";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDistance, haversineM } from "@/lib/geo";
@@ -147,6 +150,10 @@ export function ShipperPortalClient() {
 
   const [quotePreview, setQuotePreview] = useState<QuoteResponse | null>(null);
   const [consignments, setConsignments] = useState<ConsignmentSummary[]>([]);
+  const [cargo, setCargo] = useState<CargoValue>(EMPTY_CARGO);
+  const [disputes, setDisputes] = useState<Dispute[]>([]);
+  // Hidden when the backend has no disputes endpoint yet (404/405), so the UI never shows a dead button.
+  const [disputesAvailable, setDisputesAvailable] = useState(true);
   const [loadingList, setLoadingList] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -157,17 +164,27 @@ export function ShipperPortalClient() {
   );
   const [copiedOtp, setCopiedOtp] = useState<string | null>(null);
 
+  const fetchDisputes = useCallback(async () => {
+    try {
+      setDisputes(await api.getMyDisputes());
+      setDisputesAvailable(true);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) setDisputesAvailable(false);
+    }
+  }, []);
+
   const fetchBookings = useCallback(async () => {
     setLoadingList(true);
     try {
       const items = await api.getMyConsignments();
       setConsignments(items);
+      void fetchDisputes();
     } catch {
       // Keep existing list on transient error
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [fetchDisputes]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load
@@ -181,6 +198,7 @@ export function ShipperPortalClient() {
       if (document.visibilityState !== "visible") return;
       try {
         setConsignments(await api.getMyConsignments());
+        void fetchDisputes();
       } catch {
         /* keep the last good list */
       }
@@ -193,7 +211,7 @@ export function ShipperPortalClient() {
       document.removeEventListener("visibilitychange", quiet);
       window.removeEventListener("focus", quiet);
     };
-  }, []);
+  }, [fetchDisputes]);
 
   useEffect(() => {
     if (weightKg <= 0) return;
@@ -269,9 +287,11 @@ export function ShipperPortalClient() {
         dropoff_lon: dropoffLon,
         window_start: new Date(windowStart).toISOString(),
         window_end: new Date(windowEnd).toISOString(),
+        ...cargoPayload(cargo),
       });
       setCreatedBanner(res);
       setTitle("");
+      setCargo(EMPTY_CARGO);
       await fetchBookings();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -449,6 +469,8 @@ export function ShipperPortalClient() {
                   className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2.5 font-mono text-sm font-bold text-[#111111] focus:border-[#F5C400] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C400]/40"
                 />
               </div>
+
+              <CargoFields value={cargo} onChange={setCargo} />
 
               {/* Pickup */}
               <div className="rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] p-3.5">
@@ -787,6 +809,13 @@ export function ShipperPortalClient() {
                         </button>
                       </div>
                     </div>
+
+                    <LoadActions
+                      item={item}
+                      disputes={disputes.filter((d) => d.consignment_id === item.id)}
+                      disputesAvailable={disputesAvailable}
+                      onChanged={() => void fetchBookings()}
+                    />
                   </motion.article>
                 ))}
                 </AnimatePresence>
