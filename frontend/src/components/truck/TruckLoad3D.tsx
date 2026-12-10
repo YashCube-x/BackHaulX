@@ -8,6 +8,20 @@ import { formatInr } from "@/lib/loadPlanner";
 import { TruckModel } from "./TruckModel";
 import { BAY_LEN, BAY_W, DECK_H, FLOOR_Y, GREEN, INK, RED, YELLOW } from "./truckConstants";
 
+// @react-three/fiber 9.x still constructs THREE.Clock internally, which three >=0.183 flags as
+// deprecated. The warning is upstream-only noise, so drop that single message (once).
+if (typeof window !== "undefined") {
+  const w = window as unknown as { __bhxClockWarnPatched?: boolean };
+  if (!w.__bhxClockWarnPatched) {
+    w.__bhxClockWarnPatched = true;
+    const orig = console.warn.bind(console);
+    console.warn = (...args: unknown[]) => {
+      if (typeof args[0] === "string" && args[0].includes("THREE.Clock: This module has been deprecated")) return;
+      orig(...args);
+    };
+  }
+}
+
 /**
  * Cutaway 3D truck with 6 cargo compartments (3 lower, 3 upper).
  * Cab is on the -X side, rear door on +X. Units are roughly metres.
