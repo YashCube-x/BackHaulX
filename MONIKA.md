@@ -8,13 +8,19 @@
 ---
 
 ## Current Status
-- **Active Phase:** Local Docker Compose stack (`infra/docker-compose.yml`) rebased onto `origin/main` for issue #52; PR #82 (`/hub`) and PR #83 (`/invoice`) merged (`#50`, `#51` closed); PR #84 open (`docker compose config / up` unverified locally because `docker` CLI is absent).
+- **Active Phase:** Persistent Playwright E2E suite (`e2e/` + `.github/workflows/e2e.yml`) rebased on `origin/main` (`f589579`); PRs #82 (`/hub`), #83 (`/invoice`), #84 (`infra/`), #85 (`ci.yml`) merged and `#50–#52` closed; PR #87 open.
 - **Next Up:**
-  1. Merge PR #84 (`infra/`) and rebase/merge PR #87 (`e2e/`).
+  1. Merge PR #87 (`e2e/`) and close `#53`, `#54`.
+  2. Add cookie-mode E2E test (`NEXT_PUBLIC_AUTH_MODE=cookie`) and complete full Task 4 retest on `main`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — QA/E2E: Persistent Playwright E2E Test Suite (Refs #54)
+- What Changed: `e2e/package.json`, `e2e/tsconfig.json`, `e2e/.gitignore`, `e2e/playwright.config.ts`, `e2e/start_isolated_backend.py`, `e2e/README.md`, `e2e/tests/{01-landing-quote,02-end-to-end-corridor,03-admin-kyc-staff-reassign}.spec.ts`, `.github/workflows/e2e.yml`, `MONIKA.md` — added repeatable Playwright E2E suite against an isolated temporary SQLite backend (`127.0.0.1:8100`) and Next.js (`127.0.0.1:3100`) with `retain-on-failure` traces/screenshots.
+- Contract Impact: None
+- Action needed: Suryansh / Suyash: review `e2e/` + `.github/workflows/e2e.yml` PR #87 (`Refs #54`).
 
 ### [2026-12-10] — Infra: Isolated Local Docker Compose Stack (Refs #52)
 - What Changed: `infra/docker-compose.yml`, `infra/frontend.Dockerfile`, `infra/.env.example`, `infra/README.md`, `MONIKA.md` — defined isolated `postgis` (`postgis/postgis:16-3.4`), `redis` (`redis:7-alpine`), `backend` (`../backend/Dockerfile`), and `frontend` (`infra/frontend.Dockerfile`) services with healthchecks, persistent named volumes, configurable project name/ports, and `.env.example`-safe defaults; documented in `infra/README.md` that `docker compose config / up` is unverified locally.
