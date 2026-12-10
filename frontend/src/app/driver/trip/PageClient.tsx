@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CheckCircle2, Copy, MapPin, Navigation, PackageCheck, Radio, Truck } from "lucide-react";
 import { useDriver } from "@/components/driver/DriverContext";
-import { OtpSheet } from "@/components/driver/OtpSheet";
+import { NeedsOverrideError, OtpSheet } from "@/components/driver/OtpSheet";
 import { ApiError, ConsignmentSummary, api } from "@/lib/api";
 import { formatDistance, haversineM } from "@/lib/geo";
 import { formatInr } from "@/lib/loadPlanner";
@@ -65,24 +65,29 @@ export default function ActiveTripPage() {
     }
   };
 
-  const submitPickup = async (id: number, otp: string) => {
-    try {
-      await d.verifyPickup(id, otp);
-      setSheet(null);
-    } catch (e) {
-      throw new Error(e instanceof ApiError || e instanceof Error ? e.message : "Verification failed.");
-    }
+  // 400 GEOFENCE_VIOLATION: ask for the Ops override code instead of dead-ending the driver.
+  const asSheetError = (e: unknown): Error => {
+    if (e instanceof ApiError && e.error_code === "GEOFENCE_VIOLATION") return new NeedsOverrideError(e.message);
+    return new Error(e instanceof ApiError || e instanceof Error ? e.message : "Verification failed.");
   };
 
-  const submitDelivery = async (id: number, otp: string, photo: File | null) => {
+  const submitPickup = async (id: number, otp: string, override?: string) => {
+    try {
+      await d.verifyPickup(id, otp, override);
+      setSheet(null);
+    } catch (e) {
+      throw asSheetError(e);
+    }
+  };
+  const submitDelivery = async (id: number, otp: string, photo: File | null, override?: string) => {
     if (!photo) throw new Error("Add a delivery photo.");
     try {
       // Upload the photo (A2), then send its url as `pod_photo_url`.
       const { url } = await api.uploadFile(photo, "POD_PHOTO");
-      await d.verifyDelivery(id, otp, url);
+      await d.verifyDelivery(id, otp, url, override);
       setSheet(null);
     } catch (e) {
-      throw new Error(e instanceof ApiError || e instanceof Error ? e.message : "Verification failed.");
+      throw asSheetError(e);
     }
   };
 
@@ -250,8 +255,8 @@ export default function ActiveTripPage() {
         title="Verify pickup"
         subtitle={active ? `Ask the sender for the OTP · ${active.title}` : ""}
         submitLabel="Confirm pickup"
-        onSubmit={async (otp) => {
-          if (active) await submitPickup(active.id, otp);
+        onSubmit={async (otp, _photo, override) => {
+          if (active) await submitPickup(active.id, otp, override);
         }}
         onClose={() => setSheet(null)}
       />
@@ -264,8 +269,8 @@ export default function ActiveTripPage() {
         subtitle={active ? `Ask the receiver for the OTP · ${active.title}` : ""}
         requirePhoto
         submitLabel="Confirm delivery"
-        onSubmit={async (otp, photo) => {
-          if (active) await submitDelivery(active.id, otp, photo);
+        onSubmit={async (otp, photo, override) => {
+          if (active) await submitDelivery(active.id, otp, photo, override);
         }}
         onClose={() => setSheet(null)}
       />
