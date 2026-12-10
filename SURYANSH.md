@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: EXPIRED Consignment Lifecycle & Expiration Sweep (Refs #58)
+- What Changed: `API_CONTRACTS.md` (added `EXPIRED` to `ConsignmentStatus` and `POST /api/v1/admin/consignments/expire-stale`); updated `SURYANSH.md`, `SUYASH.md`, `MONIKA.md`.
+- Contract Impact: Additive status enum (`EXPIRED`) and admin endpoint (`POST /api/v1/admin/consignments/expire-stale`).
+- Action needed: Merge this contract PR first, then PR #62 (`suryansh/m4-expired-lifecycle`) and PR #63 (`suryansh/m4-s3-r2-uploads`). Suyash already pre-wired `EXPIRED` in `StatusBadge.tsx` (PR #86).
+
 ### [2026-12-10] — V2 Features: 3D Volume/Cargo Matching, OSRM Table & Curfews, Disputes/Ratings/Audit & Cookie/Geofence Security
 - What Changed: `backend/app/db/base.py`, `backend/app/models/{user,logistics,__init__}.py`, `backend/alembic/versions/0005_v2_features.py` (filename `0005_v2_volumetric_disputes_audit.py`), `backend/app/schemas/{consignment,trip,kyc}.py`, `backend/app/services/{geo,optimizer,audit}.py`, `backend/app/api/v1/{auth,admin,consignments,disputes,drivers,trips,router}.py`, `backend/app/core/{config,security}.py`, `backend/app/main.py`, `backend/tests/test_v2_features.py`, `frontend/src/app/admin/{AdminMap,AdminSidebar,DriverKycPanel,adminApi,page,disputes/page}.tsx` (`36 passed` in `pytest`, `eslint` 0 errors/warnings, `next build` 20 routes clean, `alembic upgrade head` -> `0005_v2_features`).
 - Contract Impact: Additive fields/endpoints — `length_cm`/`width_cm`/`height_cm`/`volume_cbm`/`cargo_category` on consignments, `capacity_cbm`/`reliability_score` on drivers, `POST /api/v1/disputes`, `GET /api/v1/disputes/my`, `POST /api/v1/consignments/{id}/rate`, `GET/PATCH /api/v1/admin/disputes`, `GET /api/v1/admin/audit-logs`, `POST /api/v1/admin/consignments/{id}/geofence-override`, optional `override_code` on `/pickup-verify` & `/deliver-verify`, and opt-in `X-Auth-Mode: cookie` (`HttpOnly` + `X-CSRF-Token`). Requires contract PR before Suyash's client PRs merge.
