@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 os.environ.setdefault("JWT_SECRET", "test-secret-key-at-least-32-characters-long")
+os.environ.setdefault("ENVIRONMENT", "test")
 
 from app.core.security import hash_password, normalize_phone
 from app.db.base import Base, UserRole

@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Celery workers & Redis Beat background scheduling (`SURYANSH-01` / `#57`) on `suryansh/m3-m4-celery-workers`
-- **Next Up:** Merge into `main`, then Razorpay sandbox (`#59`) and Notifications (`#61`).
+- **Active Phase:** Module 11 Razorpay / RazorpayX sandbox checkout & payout retry (`SURYANSH-03` / `#59`) on `suryansh/m11-razorpay-sandbox`
+- **Next Up:** Peer review & merge after contract PR #92.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 11: Razorpay / RazorpayX Sandbox Checkout & Idempotent Payout Retries (Refs #59)
+- What Changed: `backend/app/core/config.py` (`razorpay_*` sandbox/kill-switch settings), `backend/app/models/{logistics,__init__}.py` + `backend/alembic/versions/0006_payment_orders.py` (`PaymentOrder` binding `order_id` to `consignment_id` & `amount_paise`), `backend/app/services/razorpay_client.py` (ephemeral non-prod checkout secret, `rzp_test_*` sandbox key prefix guard, test-only `simulate_failure`), `backend/app/api/v1/payments.py` (order-binding verify, single canonical `escrow-lock:consignment:{id}` entry, `ON_HOLD`/dispute/refund guards + `COMPLETED` payout short-circuit before gateway call), `backend/tests/{conftest,test_razorpay_sandbox}.py` (`47 passed` in `pytest`).
+- Contract Impact: Implements sandbox payment endpoints from Section 3E (`PR #92`); live money movement blocked unless explicitly authorized.
+- Action needed: Monika: run `alembic upgrade head` (`0006_payment_orders`) and cover sandbox checkout verify & payout retry in CI/E2E after merge.
 
 ### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
 - What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs

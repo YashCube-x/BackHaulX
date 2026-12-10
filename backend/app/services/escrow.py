@@ -20,6 +20,7 @@ async def record_escrow_event(
     user_id: int | None = None,
     idempotency_key: str | None = None,
     gateway_ref: str | None = None,
+    status: str = "COMPLETED",
     metadata: dict[str, Any] | None = None,
 ) -> tuple[EscrowLedgerEntry, bool]:
     """Insert an escrow ledger entry idempotently. Returns (entry, created_flag)."""
@@ -41,7 +42,7 @@ async def record_escrow_event(
         amount_inr=round(float(amount_inr), 2),
         idempotency_key=idempotency_key,
         gateway_ref=gateway_ref,
-        status="COMPLETED",
+        status=status,
         metadata_json=json.dumps(metadata or {}),
     )
     db.add(entry)
