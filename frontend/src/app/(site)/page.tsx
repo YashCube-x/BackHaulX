@@ -5,7 +5,7 @@ import { LandingTruck } from "@/components/LandingTruck";
 import { CountUp, Reveal, Stagger, StaggerItem, WordReveal } from "@/components/motion/primitives";
 import { HoverLift } from "@/components/motion/HoverLift";
 import { CorridorAnimated } from "@/components/motion/CorridorAnimated";
-import { BoxesArt, ContainerArt, RoadArt, ShipArt, TruckArt } from "@/components/landing/Art";
+import { BoxesArt, ContainerArt, RoadArt, TrackArt, TruckArt } from "@/components/landing/Art";
 import { BoxIcon } from "@/components/landing/Art";
 import { Ribbon } from "@/components/landing/Ribbon";
 import { TrackWidget } from "@/components/landing/TrackWidget";
@@ -119,7 +119,7 @@ export default function HomePage() {
               <ServiceCard Art={RoadArt} label="Road transportation" note="Live now: Agra – Kanpur" live tall />
             </StaggerItem>
             <StaggerItem>
-              <ServiceCard Art={ShipArt} label="Ship transportation" note="Planned" />
+              <ServiceCard Art={TrackArt} label="Live tracking & e-PoD" note="Live now: geofenced OTP delivery" live />
             </StaggerItem>
             <StaggerItem>
               <ServiceCard Art={BoxesArt} label="Part-load pooling" note="Live now: 500 kg to 2.5 tonne" live />
@@ -156,7 +156,7 @@ export default function HomePage() {
                 </div>
                 <div aria-hidden className="relative mx-auto aspect-square w-full max-w-sm md:absolute md:-bottom-14 md:right-6 md:mx-0 md:w-[24rem] md:max-w-none">
                   <div className="absolute inset-0 overflow-hidden rounded-full bg-[#111111] ring-8 ring-[#FAFAF7]/40">
-                    <ShipArt className="absolute inset-0 h-full w-full" />
+                    <TrackArt className="absolute inset-0 h-full w-full" />
                   </div>
                 </div>
               </div>
