@@ -182,6 +182,8 @@ export interface ConsignmentSummary extends CargoDims {
   dropoff_name?: string;
   dropoff_lat?: number;
   dropoff_lon?: number;
+  /** Signed e-PoD photo URL on delivered loads (contract PR #101). Relative `/uploads/...` or absolute (S3/R2). */
+  pod_photo_url?: string | null;
 }
 
 export interface ConsignmentTrackResponse {
@@ -367,6 +369,11 @@ export type WsTrackEvent = WsLocationUpdate | WsStatusChange;
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+/** Resolve a possibly-relative asset URL (e.g. `/uploads/pod/...`) against the API origin. */
+export function assetUrl(u: string): string {
+  return /^https?:\/\//i.test(u) ? u : `${API_BASE_URL}${u}`;
+}
 
 const TOKEN_KEY = "backhaulx_access_token";
 const REFRESH_KEY = "backhaulx_refresh_token";
