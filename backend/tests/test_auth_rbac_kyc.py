@@ -346,6 +346,39 @@ async def test_refresh_token_rotation_and_logout_revocation(client: AsyncClient)
     assert me_after.json()["error_code"] == "TOKEN_REVOKED"
 
 
+async def test_refresh_cookie_mode_accepts_empty_json_body(client: AsyncClient) -> None:
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Cookie Seller",
+            "phone": "+91 98777 22222",
+            "email": "cookie-refresh@example.com",
+            "password": "Password@123",
+            "role": "SELLER",
+        },
+    )
+    assert reg.status_code == 201
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        headers={"X-Auth-Mode": "cookie"},
+        json={"phone_or_email": "cookie-refresh@example.com", "password": "Password@123"},
+    )
+    assert login.status_code == 200
+    assert "bhx_refresh_token" in login.cookies
+
+    # Sending {} in cookie mode must succeed without 422.
+    ref = await client.post("/api/v1/auth/refresh", json={})
+    assert ref.status_code == 200
+    assert ref.json()["access_token"] != login.json()["access_token"]
+
+    # Without a cookie and with {}, backend returns 401 UNAUTHORIZED (not 422).
+    client.cookies.clear()
+    no_cookie = await client.post("/api/v1/auth/refresh", json={})
+    assert no_cookie.status_code == 401
+    assert no_cookie.json()["error_code"] == "UNAUTHORIZED"
+
+
 def test_production_settings_reject_default_secrets(monkeypatch) -> None:
     import pytest
     from app.core.config import Settings

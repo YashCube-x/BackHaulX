@@ -50,9 +50,9 @@ class LoginResponse(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    """Refresh token rotation request."""
+    """Refresh token rotation request (optional in cookie mode)."""
 
-    refresh_token: str = Field(..., min_length=10)
+    refresh_token: str | None = Field(default=None, min_length=10)
 
 
 class LogoutRequest(BaseModel):

@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Celery workers & Redis Beat background scheduling (`SURYANSH-01` / `#57`) on `suryansh/m3-m4-celery-workers`
-- **Next Up:** Merge into `main`, then Razorpay sandbox (`#59`) and Notifications (`#61`).
+- **Active Phase:** Review fixes across PRs #93, #95, #99 and cookie-mode `RefreshRequest` fix on `suryansh/fix-refresh-optional`
+- **Next Up:** Peer review & merge, plus Monika E2E verification.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 1 Auth: Make `RefreshRequest.refresh_token` Optional for Cookie Mode (Refs #44 #56)
+- What Changed: `backend/app/schemas/auth.py` (`RefreshRequest.refresh_token` made optional `str | None = Field(default=None, min_length=10)` so `{}` is accepted when `bhx_refresh_token` HttpOnly cookie is present), `backend/tests/test_auth_rbac_kyc.py` (`test_refresh_cookie_mode_accepts_empty_json_body`; `46 passed` in `pytest`).
+- Contract Impact: Backward-compatible relaxation on `POST /api/v1/auth/refresh` for cookie mode (`{}` accepted alongside `{refresh_token}`).
+- Action needed: Suyash / Monika: review & merge `suryansh/fix-refresh-optional`.
 
 ### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
 - What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs
