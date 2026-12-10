@@ -533,7 +533,13 @@ function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
-async function request<T>(path: string, options: RequestInit = {}, retried = false): Promise<T> {
+/**
+ * Shared JSON fetch helper. Sibling modules (/hub, /invoice, /admin) should use this instead of raw
+ * fetch(): it adds the Bearer header (Bearer mode) or credentials + X-CSRF-Token (cookie mode),
+ * replays once after a single-flight 401 token refresh, and throws a typed ApiError.
+ * `path` starts with `/api/v1/...`. A 204 response resolves to `undefined`.
+ */
+export async function request<T>(path: string, options: RequestInit = {}, retried = false): Promise<T> {
   if (!legacyCleaned) {
     legacyCleaned = true;
     clearLegacyMockKeys();
@@ -563,6 +569,7 @@ async function request<T>(path: string, options: RequestInit = {}, retried = fal
     if (await refreshSession()) return request<T>(path, options, true);
   }
   if (!res.ok) throw await toApiError(res);
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 

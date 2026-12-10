@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Module 5: export shared `request()` helper (Fixes #110)
+- What Changed: frontend/src/lib/api.ts — `request<T>(path, options)` is now exported (Bearer, or cookie + X-CSRF-Token; single-flight 401 refresh + one replay; typed ApiError; 204 returns undefined). No behaviour change for existing callers.
+- Contract Impact: None
+- Action needed: Monika: switch `/hub` (hubApi.ts) and `/invoice` (invoiceApi.ts) from raw fetch to `import { request } from "@/lib/api"` (blob/PDF downloads may keep fetch but must add credentials + CSRF); Suryansh: same for `/admin` (adminApi.ts, #76)
+
 ### [2026-12-10] — Module 6: e-PoD photo on Shipper Portal (Fixes #103)
 - What Changed: frontend/src/lib/api.ts (`pod_photo_url?` on ConsignmentSummary, `assetUrl()` helper), frontend/src/components/shipper/LoadActions.tsx ("View e-PoD photo" link on DELIVERED/SETTLED loads, hidden when field absent)
 - Contract Impact: Consumes additive `pod_photo_url` from contract PR #101 / backend PR #102 (both still open; UI is a no-op until they merge)
