@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     upload_url_ttl_seconds: int = 3600
     gst_rate_pct: float = 18.0
     redis_url: str = "redis://localhost:6379/0"
+    celery_broker_url: str = ""
+    celery_result_backend: str = ""
+    celery_task_always_eager: bool = False
+    expiration_sweep_interval_seconds: int = 300
+    proactive_match_interval_seconds: int = 180
     osrm_base_url: str = "https://router.project-osrm.org"
     osrm_timeout_seconds: float = 5.0
     geofence_radius_meters: float = 500.0
@@ -74,6 +79,24 @@ class Settings(BaseSettings):
             if self.require_redis_in_production and not self.redis_url.strip():
                 raise ValueError("REDIS_URL must be configured in production.")
         return self
+
+    @property
+    def effective_celery_broker_url(self) -> str:
+        """Resolve Celery broker URL, defaulting to in-memory transport in test/eager mode."""
+        if self.celery_broker_url.strip():
+            return self.celery_broker_url.strip()
+        if self.celery_task_always_eager or self.environment.strip().lower() == "test":
+            return "memory://"
+        return self.redis_url
+
+    @property
+    def effective_celery_result_backend(self) -> str:
+        """Resolve Celery result backend URL, defaulting to in-memory cache in test/eager mode."""
+        if self.celery_result_backend.strip():
+            return self.celery_result_backend.strip()
+        if self.celery_task_always_eager or self.environment.strip().lower() == "test":
+            return "cache+memory://"
+        return self.redis_url
 
 
 @lru_cache

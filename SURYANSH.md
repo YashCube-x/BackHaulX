@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 10 Ops Control Tower QA fixes (`#72`–`#76`, `#28` review) on `suryansh/fix-72-76-admin-ui`
-- **Next Up:** Peer review & merge; Monika re-tests `#65`–`#69` and `#72`–`#76` on `main`.
+- **Active Phase:** Celery workers & Redis Beat background scheduling (`SURYANSH-01` / `#57`) on `suryansh/m3-m4-celery-workers`
+- **Next Up:** Merge into `main`, then Razorpay sandbox (`#59`) and Notifications (`#61`).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Background Workers: Celery + Beat Scheduling & Worker Health (Refs #57)
+- What Changed: `backend/requirements.txt` (`celery`), `backend/app/core/config.py` (Celery broker/result/interval settings with `memory://` eager test fallback), `backend/app/worker.py` (`create_celery_app`, Beat schedules for expiration sweep & proactive corridor matching, `task_acks_late`), `backend/app/tasks.py` (`expire_stale_consignments_task`, `proactive_corridor_match_task` with exponential autoretry, `get_worker_health`), `backend/app/api/v1/admin.py` (`GET /api/v1/admin/worker-health`), `backend/tests/test_celery_tasks.py`.
+- Contract Impact: Implements `GET /api/v1/admin/worker-health` from Section 3E (`PR #92`).
+- Action needed: Monika: verify `/admin/worker-health` in CI/E2E after merge.
 
 ### [2026-12-10] — Module 10: Admin Mobile Logout, Staff Redirect, Full Status Filter & Cookie 401 Refresh (Refs #28 #72 #73 #74 #75 #76)
 - What Changed: `frontend/src/app/admin/AdminSidebar.tsx` (shared `AdminMobileLogoutButton` wired through `<ConfirmLogout>`), `frontend/src/app/admin/{page,trips/page,driver-kyc/page,staff/page,disputes/page}.tsx` (added `<AdminMobileLogoutButton>` to mobile headers on all subpages, fixed `/login?as=staff` logout redirect on `/admin/trips` & `/admin/driver-kyc`, added `SETTLED`/`CANCELLED`/`EXPIRED` status filter options on `/admin`), `frontend/src/app/admin/adminApi.ts` (enabled 401 token refresh even in cookie mode when `getAccessToken()` is `null`). Completed `/admin` redesign review (`#28`).
