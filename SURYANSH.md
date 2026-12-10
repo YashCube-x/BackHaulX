@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 4 pluggable S3/R2 upload storage adapter (`STORAGE_BACKEND=local|s3`) on `suryansh/m4-s3-r2-uploads` (Refs #60)
-- **Next Up:** Merge into `main`, then fix Suryansh QA bugs (`#65`–`#69`, `#72`–`#76`) and implement Celery (`#57`), Razorpay sandbox (`#59`), and Notifications (`#61`).
+- **Active Phase:** Module 10 Ops Control Tower QA fixes (`#72`–`#76`, `#28` review) on `suryansh/fix-72-76-admin-ui`
+- **Next Up:** Peer review & merge; Monika re-tests `#72`–`#76` on `main`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 10: Admin Mobile Logout, Staff Redirect, Full Status Filter & Cookie 401 Refresh (Refs #28 #72 #73 #74 #75 #76)
+- What Changed: `frontend/src/app/admin/AdminSidebar.tsx` (shared `AdminMobileLogoutButton` wired through `<ConfirmLogout>`), `frontend/src/app/admin/{page,trips/page,driver-kyc/page,staff/page,disputes/page}.tsx` (added `<AdminMobileLogoutButton>` to mobile headers on all subpages, fixed `/login?as=staff` logout redirect on `/admin/trips` & `/admin/driver-kyc`, added `SETTLED`/`CANCELLED`/`EXPIRED` status filter options on `/admin`), `frontend/src/app/admin/adminApi.ts` (enabled 401 token refresh even in cookie mode when `getAccessToken()` is `null`). Completed `/admin` redesign review (`#28`).
+- Contract Impact: None.
+- Action needed: Monika: re-test `#72`, `#73`, `#74`, `#75`, `#76` and close `#28` after merge.
 
 ### [2026-12-10] — Module 4: Pluggable S3 / Cloudflare R2 Object Storage Adapter (Refs #60)
 - What Changed: `backend/app/core/config.py` (`storage_backend`, `s3_bucket`, `s3_region`, `s3_endpoint_url`, `s3_access_key_id`, `s3_secret_access_key`, `s3_presign_ttl_seconds`), `backend/app/services/uploads.py` (AWS SigV4 `PUT` upload + presigned `GET` URL builder behind `STORAGE_BACKEND=s3`, preserving `STORAGE_BACKEND=local` fallback and magic-byte/5 MB validation), `backend/tests/test_s3_uploads.py`.
