@@ -129,6 +129,8 @@ export interface CreateConsignmentRequest {
 
 export interface CreateConsignmentResponse {
   id: number;
+  /** Opaque public tracking code, e.g. BHX-7K9M4P2X. */
+  tracking_code: string;
   status: ConsignmentStatus;
   pickup_otp: string;
   delivery_otp: string;
@@ -136,6 +138,7 @@ export interface CreateConsignmentResponse {
 
 export interface ConsignmentSummary {
   id: number;
+  tracking_code: string;
   title: string;
   status: ConsignmentStatus;
   weight_kg: number;
@@ -154,6 +157,9 @@ export interface ConsignmentSummary {
 
 export interface ConsignmentTrackResponse {
   id: number;
+  tracking_code?: string;
+  /** Trip-scoped token for `/ws/track/{trip_id}?ws_token=`. */
+  ws_token?: string | null;
   status: ConsignmentStatus;
   /** Present once a trip is assigned; lets /track/[id] open the WebSocket by itself. */
   trip_id?: number | null;
@@ -567,8 +573,8 @@ export const api = {
     return request<ConsignmentSummary[]>("/api/v1/consignments/my", { method: "GET" });
   },
 
-  async trackConsignment(id: number): Promise<ConsignmentTrackResponse> {
-    return request<ConsignmentTrackResponse>(`/api/v1/consignments/${id}/track`, { method: "GET" });
+  async trackConsignment(id: number | string): Promise<ConsignmentTrackResponse> {
+    return request<ConsignmentTrackResponse>(`/api/v1/consignments/${encodeURIComponent(String(id))}/track`, { method: "GET" });
   },
 
   // Driver endpoints (typed here for shared usage)

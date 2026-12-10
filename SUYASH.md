@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Fix #37: public tracking via tracking_code + ws_token
+- What Changed: frontend/src/lib/api.ts, components/track/useLiveTrack.ts, app/(site)/track/[id]/page.tsx, components/landing/TrackWidget.tsx, components/ShipperPortalClient.tsx, app/driver/trip/PageClient.tsx
+- Contract Impact: Uses tracking_code and ws_token per API_CONTRACTS.md; falls back to numeric id if backend omits tracking_code
+- Action needed: Monika: re-test /track/BHX-… logged out and /track/1 not-found, then close #37
+
 ### [2026-12-10] — Auth: adopt /auth/refresh + /auth/logout (Refs #32)
 - What Changed: frontend/src/lib/api.ts (single-flight refresh on 401, api.logout), components/Navbar.tsx, app/driver/profile/PageClient.tsx
 - Contract Impact: Uses /auth/refresh and /auth/logout per API_CONTRACTS.md; 404/405 treated as unavailable
