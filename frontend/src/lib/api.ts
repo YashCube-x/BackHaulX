@@ -381,6 +381,13 @@ function clearLegacyMockKeys(): void {
 
 export function getAccessToken(): string | null {
   if (typeof window === "undefined") return null;
+  if (COOKIE_MODE) {
+    // The backend prefers a Bearer header over the cookie, so a stale token left over from Bearer mode
+    // would shadow the valid HttpOnly cookie and cause 401s. Drop it and rely on the cookie.
+    window.localStorage.removeItem(TOKEN_KEY);
+    window.localStorage.removeItem(REFRESH_KEY);
+    return null;
+  }
   return window.localStorage.getItem(TOKEN_KEY);
 }
 
@@ -401,11 +408,14 @@ export function saveAuthSession(
   refreshToken?: string
 ): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(TOKEN_KEY, accessToken);
-  window.localStorage.setItem(USER_KEY, JSON.stringify(user));
-  if (refreshToken) {
-    window.localStorage.setItem(REFRESH_KEY, refreshToken);
+  // In cookie mode the tokens live in HttpOnly cookies, so they are never written to localStorage (XSS-safe).
+  if (!COOKIE_MODE) {
+    window.localStorage.setItem(TOKEN_KEY, accessToken);
+    if (refreshToken) {
+      window.localStorage.setItem(REFRESH_KEY, refreshToken);
+    }
   }
+  window.localStorage.setItem(USER_KEY, JSON.stringify(user));
   window.dispatchEvent(new CustomEvent("backhaulx:auth-change", { detail: user }));
 }
 
@@ -495,7 +505,8 @@ function refreshSession(): Promise<boolean> {
         method: "POST",
         credentials: ck.credentials,
         headers: { "Content-Type": "application/json", ...ck.headers },
-        body: JSON.stringify(refresh ? { refresh_token: refresh } : {}),
+        // Cookie mode: send no body at all; the backend rejects `{}` (refresh_token is required in a body).
+        body: refresh ? JSON.stringify({ refresh_token: refresh }) : undefined,
       });
       if (res.ok) {
         const data = (await res.json()) as LoginResponse;
