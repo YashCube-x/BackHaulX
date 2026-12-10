@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 4 pluggable S3/R2 upload storage adapter (`STORAGE_BACKEND=local|s3`) on `suryansh/m4-s3-r2-uploads` (Refs #60)
-- **Next Up:** Merge into `main`, then fix Suryansh QA bugs (`#65`–`#69`, `#72`–`#76`) and implement Celery (`#57`), Razorpay sandbox (`#59`), and Notifications (`#61`).
+- **Active Phase:** Celery workers & Redis Beat background scheduling (`SURYANSH-01` / `#57`) on `suryansh/m3-m4-celery-workers`
+- **Next Up:** Peer review & merge after contract PR #92.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Background Workers: Celery + Beat Scheduling & Worker Health (Refs #57)
+- What Changed: `backend/requirements.txt` (`celery`), `backend/app/core/config.py` (Celery broker/result/interval settings with `memory://` eager test fallback), `backend/app/worker.py` (`create_celery_app`, Beat schedules for expiration sweep & proactive corridor matching, `task_acks_late`), `backend/app/tasks.py` (`expire_stale_consignments_task`, `proactive_corridor_match_task` with exponential autoretry, `get_worker_health`), `backend/app/api/v1/admin.py` (`GET /api/v1/admin/worker-health`), `backend/tests/test_celery_tasks.py`.
+- Contract Impact: Implements `GET /api/v1/admin/worker-health` from Section 3E (`PR #92`).
+- Action needed: Monika: verify `/admin/worker-health` in CI/E2E after merge.
 
 ### [2026-12-10] — Contract PR Update: Sandbox Payments, Worker Health & Notifications (Refs #57 #59 #61)
 - What Changed: `API_CONTRACTS.md` (added Section 3E covering Razorpay sandbox checkout/payout retry endpoints, `/admin/worker-health`, and `/admin/notifications`); updated all 3 logs.

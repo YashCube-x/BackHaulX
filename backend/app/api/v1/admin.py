@@ -43,6 +43,7 @@ from app.services.realtime import realtime_hub
 from app.services.trip_sync import recalculate_trip_after_consignment_change
 from app.services.uploads import sign_upload_url
 from app.services.users import create_user_account
+from app.tasks import get_worker_health
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -718,3 +719,11 @@ async def admin_list_audit_logs(
         }
         for r in rows
     ]
+
+
+@router.get("/worker-health")
+async def admin_worker_health(
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+) -> dict[str, Any]:
+    """Return Celery worker, registered tasks, and Beat schedule snapshot."""
+    return get_worker_health()
