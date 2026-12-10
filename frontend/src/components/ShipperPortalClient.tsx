@@ -29,6 +29,7 @@ import { LoadActions } from "@/components/shipper/LoadActions";
 import { CITY_HUBS } from "@/lib/corridors";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDistance, haversineM } from "@/lib/geo";
+import { NumInput } from "@/components/NumInput";
 
 function toLocalDatetimeInputValue(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -459,7 +460,7 @@ export function ShipperPortalClient() {
                 >
                   Weight (kg)
                 </label>
-                <input
+                <NumInput
                   id="consignment-weight"
                   type="number"
                   min={1}
@@ -504,7 +505,7 @@ export function ShipperPortalClient() {
                   className="mb-2 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#111111]"
                 />
                 <div className="grid grid-cols-2 gap-2">
-                  <input
+                  <NumInput
                     type="number"
                     step="0.0001"
                     required
@@ -513,7 +514,7 @@ export function ShipperPortalClient() {
                     aria-label="Pickup Latitude"
                     className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 font-mono text-xs text-slate-700"
                   />
-                  <input
+                  <NumInput
                     type="number"
                     step="0.0001"
                     required
@@ -556,7 +557,7 @@ export function ShipperPortalClient() {
                   className="mb-2 w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#111111]"
                 />
                 <div className="grid grid-cols-2 gap-2">
-                  <input
+                  <NumInput
                     type="number"
                     step="0.0001"
                     required
@@ -565,7 +566,7 @@ export function ShipperPortalClient() {
                     aria-label="Dropoff Latitude"
                     className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 font-mono text-xs text-slate-700"
                   />
-                  <input
+                  <NumInput
                     type="number"
                     step="0.0001"
                     required

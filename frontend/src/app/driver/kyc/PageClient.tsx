@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ArrowLeft, FileUp, Loader2 } from "lucide-react";
 import { MotionButton, Pop, Rise, Stack, press } from "@/components/driver/ui";
 import { KycStatus, api } from "@/lib/api";
+import { NumInput } from "@/components/NumInput";
 
 const field =
   "h-12 w-full rounded-lg border border-[#111111] bg-white px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#F5C400] focus:ring-offset-2";
@@ -69,11 +70,11 @@ export default function KycPage() {
           </label>
           <label className="block text-xs font-bold">
             Truck capacity (kg)
-            <input className={`${field} num mt-1`} type="number" inputMode="numeric" min={500} step={100} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} required />
+            <NumInput className={`${field} num mt-1`} type="number" inputMode="numeric" min={500} step={100} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} required />
           </label>
           <label className="block text-xs font-bold">
             Truck cargo volume (m³)
-            <input className={`${field} num mt-1`} type="number" inputMode="decimal" min={1} max={200} step={0.5} value={cbm} onChange={(e) => setCbm(Number(e.target.value))} required />
+            <NumInput className={`${field} num mt-1`} type="number" inputMode="decimal" min={1} max={200} step={0.5} value={cbm} onChange={(e) => setCbm(Number(e.target.value))} required />
             <span className="mt-1 block text-[11px] font-medium text-neutral-500">Length × width × height of the cargo box. A 18 t truck is usually about 36 m³.</span>
           </label>
           <div>

@@ -20,6 +20,9 @@
 
 ### [2026-12-10] — Module 5: landing page, ship image replaced with live-tracking art
 - What Changed: frontend/src/components/landing/Art.tsx (ShipArt removed, new TrackArt), frontend/src/app/(site)/page.tsx (services card now "Live tracking & e-PoD", "Quick response" circle uses TrackArt)
+
+### [2026-12-10] — Module 5/6/8: fix stuck leading "0" in number fields
+- What Changed: new frontend/src/components/NumInput.tsx (keeps typed text locally); used in components/QuoteCalculator.tsx, components/ShipperPortalClient.tsx, app/driver/PageClient.tsx, app/driver/kyc/PageClient.tsx. Cause: numeric state made a cleared field show "0", so typing gave "05".
 - Contract Impact: None
 - Action needed: None
 
