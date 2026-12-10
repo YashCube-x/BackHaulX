@@ -22,7 +22,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
-import { clearAuthSession, getAccessToken, getStoredUser, isMockMode, type AuthUser } from "@/lib/api";
+import { clearAuthSession, getAccessToken, getStoredUser, type AuthUser } from "@/lib/api";
 import type { AdminConsignmentItem, AdminTripFeature } from "./AdminMap";
 
 const AdminMap = dynamic(() => import("./AdminMap"), {
@@ -68,74 +68,6 @@ interface ControlTowerData {
   consignments: AdminConsignmentItem[];
 }
 
-const DEMO_CONTROL_TOWER: ControlTowerData = {
-  metrics: {
-    total_consignments: 1,
-    active_trips: 1,
-    total_gross_billing_inr: 3150,
-    total_shipper_savings_inr: 3420,
-    total_driver_profit_inr: 2650,
-  },
-  trips: [
-    {
-      trip_id: 42,
-      driver_id: 2,
-      status: "IN_PROGRESS",
-      origin_name: "Agra",
-      dest_name: "Kanpur",
-      buffer_meters: 15000,
-      gross_billing_inr: 3150,
-      detour_cost_inr: 500,
-      net_profit_inr: 2650,
-      last_lat: 27.1452,
-      last_lon: 78.3891,
-      eta_minutes: 115,
-      route_geojson: {
-        type: "LineString",
-        coordinates: [
-          [78.0081, 27.1767],
-          [78.3957, 27.1591],
-          [79.0215, 26.7855],
-          [80.3319, 26.4499],
-        ],
-      },
-      buffer_geojson: null,
-    },
-  ],
-  consignments: [
-    {
-      id: 108,
-      title: "Leather Footwear Cartons (Agra -> Kanpur)",
-      status: "IN_TRANSIT",
-      weight_kg: 1200,
-      offered_rate: 3150,
-      assigned_trip_id: 42,
-      pickup_name: "Sikandra, Agra",
-      pickup_lat: 27.2102,
-      pickup_lon: 77.9511,
-      dropoff_name: "Fazalganj, Kanpur",
-      dropoff_lat: 26.4622,
-      dropoff_lon: 80.3055,
-      otp_failed_attempts: 0,
-    },
-  ],
-};
-
-const DEMO_DRIVERS: DriverQueueItem[] = [
-  {
-    driver_id: 2,
-    name: "Rajesh Kumar",
-    phone: "+91 98765 43210",
-    email: "rajesh.driver@backhaulx.in",
-    kyc_status: "VERIFIED",
-    license_no: "UP8020150012345",
-    vehicle_reg: "UP-80-BT-4921",
-    vehicle_model: "Tata Prima 18T",
-    capacity_kg: 18000,
-    doc_url: "/uploads/seed-dl-rc.pdf",
-  },
-];
-
 async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getAccessToken();
   const res = await fetch(`${API_BASE}${path}`, {
@@ -166,9 +98,12 @@ export default function AdminControlTowerPage() {
   );
 }
 
+const ACTIVE_TRIP = new Set(["MATCHED", "ASSIGNED", "IN_PROGRESS"]);
+
 const NAV = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "live-map", label: "Live Map", icon: MapIcon },
+  { id: "trips", label: "Trips", icon: Truck },
   { id: "driver-kyc", label: "Driver KYC", icon: IdCard },
   { id: "consignments", label: "Consignments", icon: Package },
   { id: "staff", label: "Staff Accounts", icon: UserCog },
@@ -200,12 +135,6 @@ function AdminControlTowerContent() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
-    if (isMockMode()) {
-      setData(DEMO_CONTROL_TOWER);
-      setDrivers(DEMO_DRIVERS);
-      setLoading(false);
-      return;
-    }
     try {
       const [ct, drv] = await Promise.all([
         adminFetch<ControlTowerData>("/api/v1/admin/control-tower"),
@@ -224,11 +153,8 @@ function AdminControlTowerContent() {
     const timer = window.setTimeout(() => {
       void loadAll();
     }, 0);
-    const onMock = () => void loadAll();
-    window.addEventListener("backhaulx:mock-change", onMock);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("backhaulx:mock-change", onMock);
     };
   }, [loadAll]);
 
@@ -289,10 +215,6 @@ function AdminControlTowerContent() {
     const previous = drivers;
     // Optimistic: flip the row now so the UI answers instantly; roll back if the API refuses.
     setDrivers((prev) => prev.map((d) => (d.driver_id === driverId ? { ...d, kyc_status: status } : d)));
-    if (isMockMode()) {
-      setNotice(`Demo: Driver #${driverId} marked ${status}.`);
-      return;
-    }
     setBusyKey(`kyc-${driverId}`);
     try {
       await adminFetch(`/api/v1/admin/drivers/${driverId}/kyc`, {
@@ -313,15 +235,6 @@ function AdminControlTowerContent() {
     setNotice(null);
     const newTripId = tripIdStr ? Number(tripIdStr) : null;
     setBusyKey(`reassign-${consignmentId}`);
-    if (isMockMode()) {
-      setNotice(
-        newTripId
-          ? `Demo: Consignment #${consignmentId} reassigned to Trip #${newTripId}.`
-          : `Demo: Consignment #${consignmentId} released back to CREATED.`
-      );
-      setBusyKey(null);
-      return;
-    }
     try {
       await adminFetch(`/api/v1/admin/consignments/${consignmentId}/reassign`, {
         method: "POST",
@@ -347,11 +260,6 @@ function AdminControlTowerContent() {
     setError(null);
     setNotice(null);
     setBusyKey(`otp-${consignmentId}`);
-    if (isMockMode()) {
-      setNotice(`Demo: OTP lock cleared for consignment #${consignmentId}.`);
-      setBusyKey(null);
-      return;
-    }
     try {
       await adminFetch(`/api/v1/admin/consignments/${consignmentId}/reset-otp-lock`, {
         method: "POST",
@@ -370,15 +278,6 @@ function AdminControlTowerContent() {
     setError(null);
     setNotice(null);
     setBusyKey("staff-create");
-    if (isMockMode()) {
-      setNotice(`Demo: Created ${staffRole} user (${staffEmail}).`);
-      setStaffName("");
-      setStaffPhone("");
-      setStaffEmail("");
-      setStaffPassword("");
-      setBusyKey(null);
-      return;
-    }
     try {
       const created = await adminFetch<{ id: number; email: string; role: string }>(
         "/api/v1/admin/users",
@@ -567,6 +466,51 @@ function AdminControlTowerContent() {
             <div className="h-[380px] w-full overflow-hidden rounded-[5px] border border-[#E2E8F0]">
               <MapPanel trips={data?.trips ?? NO_TRIPS} consignments={data?.consignments ?? NO_LOADS} />
             </div>
+          </section>
+
+          <section id="trips" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold">Trips</h2>
+              <span className="rounded-[5px] bg-[#FFF6CC] px-2.5 py-1 text-xs font-bold text-[#111111]">
+                {activeTrips.length} active now
+              </span>
+            </div>
+            {!data || data.trips.length === 0 ? (
+              <p className="mt-4 text-sm text-neutral-500">No trips yet.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead className="text-xs uppercase text-neutral-500">
+                    <tr>
+                      <th className="py-2 pr-3">Trip</th>
+                      <th className="py-2 pr-3">Route</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3">Driver</th>
+                      <th className="py-2 pr-3">Loads</th>
+                      <th className="py-2 pr-3">ETA</th>
+                      <th className="py-2 text-right">Net profit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...activeTrips, ...data.trips.filter((t) => !ACTIVE_TRIP.has(t.status))].map((t) => (
+                      <tr key={t.trip_id} className="border-t border-[#E2E8F0]">
+                        <td className="py-2 pr-3 font-mono font-bold">#{t.trip_id}</td>
+                        <td className="py-2 pr-3">{t.origin_name} → {t.dest_name}</td>
+                        <td className="py-2 pr-3">
+                          <span className={`rounded-[5px] px-2 py-0.5 text-xs font-bold ${ACTIVE_TRIP.has(t.status) ? "bg-emerald-100 text-emerald-800" : "bg-neutral-100 text-neutral-600"}`}>
+                            {t.status.replace("_", " ")}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-3">#{t.driver_id}</td>
+                        <td className="py-2 pr-3 tabular-nums">{data.consignments.filter((c) => c.assigned_trip_id === t.trip_id).length}</td>
+                        <td className="py-2 pr-3 tabular-nums">{t.eta_minutes != null ? `${t.eta_minutes} min` : "—"}</td>
+                        <td className="py-2 text-right tabular-nums">₹{t.net_profit_inr.toLocaleString("en-IN")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <div className="grid gap-6 lg:grid-cols-2">

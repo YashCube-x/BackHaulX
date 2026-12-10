@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Eye, EyeOff, Lock, Phone, Sparkles } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Lock, Phone } from "lucide-react";
 import { api, ApiError, type UserRole } from "@/lib/api";
 import { homeFor, portalOf } from "@/lib/roles";
 import { PortalTabs, type PublicPortal } from "@/components/auth/PortalTabs";
 
-const COPY: Record<PublicPortal, { title: string; sub: string; demo: { id: string; pw: string }; role: UserRole }> = {
-  SHIPPER: { title: "Send goods", sub: "Book loads and track them live.", demo: { id: "dispatch@agrafootwear.in", pw: "BackHaulX@2026" }, role: "SELLER" },
-  DRIVER: { title: "Drive and earn", sub: "Turn empty returns into income.", demo: { id: "+91 98765 43210", pw: "BackHaulX@2026" }, role: "DRIVER" },
+const COPY: Record<PublicPortal, { title: string; sub: string; role: UserRole }> = {
+  SHIPPER: { title: "Send goods", sub: "Book loads and track them live.", role: "SELLER" },
+  DRIVER: { title: "Drive and earn", sub: "Turn empty returns into income.", role: "DRIVER" },
 };
 
 const field =
@@ -118,16 +118,6 @@ function LoginForm() {
             {loading ? "Signing in…" : "Sign in"} <ArrowRight className="h-4 w-4" />
           </motion.button>
         </form>
-
-        {!staff && (
-          <button
-            type="button"
-            onClick={() => { setId(copy.demo.id); setPw(copy.demo.pw); }}
-            className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold hover:bg-slate-50"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Fill demo {portal === "DRIVER" ? "driver" : "shipper"} login
-          </button>
-        )}
 
         <p className="mt-6 text-center text-sm text-slate-500">
           New here?{" "}

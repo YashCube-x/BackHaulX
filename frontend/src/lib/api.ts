@@ -299,15 +299,6 @@ const TOKEN_KEY = "backhaulx_access_token";
 const REFRESH_KEY = "backhaulx_refresh_token";
 const USER_KEY = "backhaulx_user";
 
-/**
- * Demo mode is gone: the app always talks to the real API.
- * Temporary shim so `app/admin/page.tsx` (Suryansh's cleanup, issue #31) still compiles; delete it
- * once that file no longer imports it.
- */
-export function isMockMode(): boolean {
-  return false;
-}
-
 /** Drop flags left in the browser by the old Demo/Live toggle so nobody stays stuck on stale mock state. */
 function clearLegacyMockKeys(): void {
   if (typeof window === "undefined") return;

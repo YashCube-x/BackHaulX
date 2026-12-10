@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Remove remaining mock data + admin Trips section
+- What Changed: frontend/src/app/admin/page.tsx (DEMO data and isMockMode branches removed; new "Trips" sidebar item + section listing active/past trips from /admin/control-tower), app/(site)/login/page.tsx (demo-fill button and hardcoded demo creds removed), lib/api.ts (isMockMode shim removed). Edited admin/ at Suryansh's request.
+- Contract Impact: None (uses existing GET /api/v1/admin/control-tower)
+- Action needed: Suryansh: review admin Trips section; landing page truck showcase (static illustration) kept
+
 ### [2026-12-10] — Fix #37: public tracking via tracking_code + ws_token
 - What Changed: frontend/src/lib/api.ts, components/track/useLiveTrack.ts, app/(site)/track/[id]/page.tsx, components/landing/TrackWidget.tsx, components/ShipperPortalClient.tsx, app/driver/trip/PageClient.tsx
 - Contract Impact: Uses tracking_code and ws_token per API_CONTRACTS.md; falls back to numeric id if backend omits tracking_code
