@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Admin pages split, live map upgrade, logout confirm, hero spacing
+- What Changed: frontend/src/app/admin/ (AdminSidebar, TripsPanel + /admin/trips, DriverKycPanel + /admin/driver-kyc, StaffPanel + /admin/staff, AdminMap hover trip cards + 3D truck + full-screen, page.tsx); components/ConfirmLogout.tsx used in Navbar, admin sidebar, driver profile; Navbar user pill links to role home; landing hero fills viewport. Edited admin/ at Suryansh's request.
+- Contract Impact: None (uses existing /admin/control-tower, /admin/drivers, /admin/drivers/{id}/kyc, /admin/users)
+- Action needed: Suryansh: review admin pages; optionally add `shipper_name` to consignments in /admin/control-tower (map card shows it when present)
+
 ### [2026-12-10] — Remove remaining mock data + admin Trips section
 - What Changed: frontend/src/app/admin/page.tsx (DEMO data and isMockMode branches removed; new "Trips" sidebar item + section listing active/past trips from /admin/control-tower), app/(site)/login/page.tsx (demo-fill button and hardcoded demo creds removed), lib/api.ts (isMockMode shim removed). Edited admin/ at Suryansh's request.
 - Contract Impact: None (uses existing GET /api/v1/admin/control-tower)
