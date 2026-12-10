@@ -42,6 +42,13 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Build frontend for E2E backend URL
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8100
+          NEXT_PUBLIC_USE_MOCK_API: "false"
+        run: npm run build
+
       - name: Install E2E dependencies and Chromium
         working-directory: e2e
         run: |

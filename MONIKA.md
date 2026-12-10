@@ -18,9 +18,9 @@
 ## Change Log (Newest First)
 
 ### [2026-12-10] — QA/E2E: Persistent Playwright E2E Test Suite (Refs #54)
-- What Changed: `e2e/package.json`, `e2e/tsconfig.json`, `e2e/.gitignore`, `e2e/playwright.config.ts`, `e2e/start_isolated_backend.py`, `e2e/README.md`, `e2e/tests/{01-landing-quote,02-end-to-end-corridor,03-admin-kyc-staff-reassign}.spec.ts`, `.github/workflows/e2e.yml`, `MONIKA.md` — added repeatable Playwright E2E suite against an isolated temporary SQLite backend (`127.0.0.1:8100`) and Next.js (`127.0.0.1:3100`) with `retain-on-failure` traces/screenshots.
+- What Changed: `e2e/package.json`, `e2e/tsconfig.json`, `e2e/.gitignore`, `e2e/playwright.config.ts`, `e2e/start_isolated_backend.py`, `e2e/README.md`, `e2e/tests/{01-landing-quote,02-end-to-end-corridor,03-admin-kyc-staff-reassign}.spec.ts`, `.github/workflows/e2e.yml`, `MONIKA.md` — added repeatable Playwright E2E suite against an isolated temporary SQLite backend (`127.0.0.1:8100`) and Next.js (`127.0.0.1:3100`) with `retain-on-failure` traces/screenshots; CI runs `next build` + `next start` (non-overlapping with `ci.yml`).
 - Contract Impact: None
-- Action needed: Suryansh / Suyash: review `e2e/` + `.github/workflows/e2e.yml` PR #87 (`Refs #54`).
+- Action needed: Suryansh / Suyash: review `e2e/` + `.github/workflows/e2e.yml` PR #87 (`Refs #54`). All 4 real-API E2E tests passed against the production `next build` + isolated SQLite backend (`1.0m`). Note: `/hub` & `/invoice` E2E specs wait on #50 and #51 merging to `main`.
 
 ### [2026-12-10] — Infra: Isolated Local Docker Compose Stack (Refs #52)
 - What Changed: `infra/docker-compose.yml`, `infra/frontend.Dockerfile`, `infra/.env.example`, `infra/README.md`, `MONIKA.md` — defined isolated `postgis` (`postgis/postgis:16-3.4`), `redis` (`redis:7-alpine`), `backend` (`../backend/Dockerfile`), and `frontend` (`infra/frontend.Dockerfile`) services with healthchecks, persistent named volumes, configurable project name/ports, and `.env.example`-safe defaults; documented in `infra/README.md` that `docker compose config / up` is unverified locally.

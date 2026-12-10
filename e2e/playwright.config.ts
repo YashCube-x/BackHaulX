@@ -21,6 +21,7 @@ const PYTHON_BIN =
       : "python");
 
 const channel = process.env.PW_CHANNEL ?? (process.env.CI ? undefined : "msedge");
+const useProdBuild = process.env.CI === "true" || process.env.E2E_USE_PROD_BUILD === "true";
 
 export default defineConfig({
   testDir: "./tests",
@@ -48,7 +49,9 @@ export default defineConfig({
       },
     },
     {
-      command: `npm run dev -- -H 127.0.0.1 -p ${FRONTEND_PORT}`,
+      command: useProdBuild
+        ? `npm run start -- -H 127.0.0.1 -p ${FRONTEND_PORT}`
+        : `npm run dev -- -H 127.0.0.1 -p ${FRONTEND_PORT}`,
       cwd: FRONTEND_DIR,
       url: FRONTEND_URL,
       reuseExistingServer: false,
