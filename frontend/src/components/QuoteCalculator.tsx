@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { api, ApiError, QuoteResponse } from "@/lib/api";
 import { CITY_HUBS, CORRIDOR_PRESETS } from "@/lib/corridors";
+import { NumInput } from "@/components/NumInput";
 
 export function QuoteCalculator() {
   const [originIdx, setOriginIdx] = useState(0); // Agra
@@ -202,14 +203,14 @@ export function QuoteCalculator() {
                 Origin Lat / Lon
               </label>
               <div className="flex gap-1.5">
-                <input
+                <NumInput
                   type="number"
                   step="0.0001"
                   value={originLat}
                   onChange={(e) => setOriginLat(Number(e.target.value))}
                   className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-2.5 py-1.5 font-mono text-xs"
                 />
-                <input
+                <NumInput
                   type="number"
                   step="0.0001"
                   value={originLon}
@@ -223,14 +224,14 @@ export function QuoteCalculator() {
                 Dest Lat / Lon
               </label>
               <div className="flex gap-1.5">
-                <input
+                <NumInput
                   type="number"
                   step="0.0001"
                   value={destLat}
                   onChange={(e) => setDestLat(Number(e.target.value))}
                   className="w-full rounded-xl border border-[#E2E8F0] bg-[#FAFAF7] px-2.5 py-1.5 font-mono text-xs"
                 />
-                <input
+                <NumInput
                   type="number"
                   step="0.0001"
                   value={destLon}
@@ -266,7 +267,7 @@ export function QuoteCalculator() {
               onChange={(e) => setWeightKg(Number(e.target.value))}
               className="h-2 flex-1 cursor-pointer appearance-none rounded-lg bg-slate-200 accent-[#F5C400]"
             />
-            <input
+            <NumInput
               type="number"
               min={1}
               max={15000}

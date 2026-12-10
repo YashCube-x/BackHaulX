@@ -11,6 +11,7 @@ import { AnimatePresence, Bar, MotionButton, Pop, Rise, Stack, Switch, press } f
 import { CountUp } from "@/components/motion/primitives";
 import { CITY_HUBS } from "@/lib/corridors";
 import { formatInr, formatKg, planLoads, totalCapacityKg } from "@/lib/loadPlanner";
+import { NumInput } from "@/components/NumInput";
 
 const DEADLINES = [
   { label: "2 hours", minutes: 120 },
@@ -87,7 +88,7 @@ export default function DriverHome() {
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-xs font-bold">
               Free capacity (kg)
-              <input
+              <NumInput
                 className={`${field} num mt-1`}
                 type="number"
                 inputMode="numeric"
@@ -108,7 +109,7 @@ export default function DriverHome() {
           <div className="grid grid-cols-2 items-end gap-3">
             <label className="block text-xs font-bold">
               Free volume (m³)
-              <input
+              <NumInput
                 className={`${field} num mt-1`}
                 type="number"
                 inputMode="decimal"
