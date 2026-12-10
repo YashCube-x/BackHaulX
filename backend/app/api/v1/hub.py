@@ -43,7 +43,11 @@ async def create_hub_scan(
     if consignment is None:
         raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
 
-    if consignment.status in {ConsignmentStatus.CANCELLED, ConsignmentStatus.SETTLED}:
+    if consignment.status in {
+        ConsignmentStatus.CANCELLED,
+        ConsignmentStatus.SETTLED,
+        ConsignmentStatus.EXPIRED,
+    }:
         raise AppError(
             400,
             "INVALID_STATE_TRANSITION",

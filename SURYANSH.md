@@ -6,17 +6,29 @@
 ---
 
 ## Current Status
+<<<<<<< HEAD
 - **Active Phase:** Module 4 pluggable S3/R2 upload storage adapter (`STORAGE_BACKEND=local|s3`) on `suryansh/m4-s3-r2-uploads` (Refs #60)
 - **Next Up:** Merge into `main`; local `./uploads` remains default fallback.
+=======
+- **Active Phase:** Module 4 `EXPIRED` consignment lifecycle & expiration sweep on `suryansh/m4-expired-lifecycle` (Refs #58)
+- **Next Up:** Merge into `main` after contract PR #89; wire scheduled sweep into Celery worker (`SURYANSH-01`).
+>>>>>>> origin/main
 
 ---
 
 ## Change Log (Newest First)
 
+<<<<<<< HEAD
 ### [2026-12-10] — Module 4: Pluggable S3 / Cloudflare R2 Object Storage Adapter (Refs #60)
 - What Changed: `backend/app/core/config.py` (`storage_backend`, `s3_bucket`, `s3_region`, `s3_endpoint_url`, `s3_access_key_id`, `s3_secret_access_key`, `s3_presign_ttl_seconds`), `backend/app/services/uploads.py` (AWS SigV4 `PUT` upload + presigned `GET` URL builder behind `STORAGE_BACKEND=s3`, preserving `STORAGE_BACKEND=local` fallback and magic-byte/5 MB validation), `backend/tests/test_s3_uploads.py`.
 - Contract Impact: None (`POST /api/v1/uploads` still returns `{url}`, either `/uploads/...` or presigned HTTPS URL).
 - Action needed: None (opt-in via env vars).
+=======
+### [2026-12-10] — Module 4: `EXPIRED` Consignment Lifecycle & Sweep (Refs #58)
+- What Changed: `backend/app/db/base.py` (`ConsignmentStatus.EXPIRED`), `backend/app/services/state_machine.py` (allow `CREATED`/`CORRIDOR_MATCHED` -> `EXPIRED`, terminal `EXPIRED`), `backend/app/services/expiration.py` (`expire_stale_consignments` with idempotent `REFUND` ledger entries), `backend/app/services/geo.py` (exclude `window_end <= now`), `backend/app/api/v1/{admin,hub}.py` (`POST /api/v1/admin/consignments/expire-stale`, guard reassign/hub scan on `EXPIRED`), `backend/tests/test_expired_lifecycle.py`.
+- Contract Impact: Implements `EXPIRED` and `POST /api/v1/admin/consignments/expire-stale` added in `API_CONTRACTS.md` (PR #89).
+- Action needed: Suyash: display `EXPIRED` badge cleanly in `/shipper` (already pre-wired in PR #86). Monika: cover expired-load handling in E2E after merge.
+>>>>>>> origin/main
 
 ### [2026-12-10] — Contract PR Update: EXPIRED Consignment Lifecycle & Expiration Sweep (Refs #58)
 - What Changed: `API_CONTRACTS.md` (added `EXPIRED` to `ConsignmentStatus` and `POST /api/v1/admin/consignments/expire-stale`); updated `SURYANSH.md`, `SUYASH.md`, `MONIKA.md`.

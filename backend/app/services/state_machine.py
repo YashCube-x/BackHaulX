@@ -8,10 +8,12 @@ ALLOWED_TRANSITIONS: dict[ConsignmentStatus, set[ConsignmentStatus]] = {
         ConsignmentStatus.CORRIDOR_MATCHED,
         ConsignmentStatus.ASSIGNED,
         ConsignmentStatus.CANCELLED,
+        ConsignmentStatus.EXPIRED,
     },
     ConsignmentStatus.CORRIDOR_MATCHED: {
         ConsignmentStatus.ASSIGNED,
         ConsignmentStatus.CANCELLED,
+        ConsignmentStatus.EXPIRED,
     },
     ConsignmentStatus.ASSIGNED: {
         ConsignmentStatus.PICKED_UP,
@@ -29,6 +31,7 @@ ALLOWED_TRANSITIONS: dict[ConsignmentStatus, set[ConsignmentStatus]] = {
     },
     ConsignmentStatus.SETTLED: set(),
     ConsignmentStatus.CANCELLED: set(),
+    ConsignmentStatus.EXPIRED: set(),
 }
 
 
