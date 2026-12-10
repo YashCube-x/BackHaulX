@@ -7,6 +7,7 @@ import { useDriver } from "@/components/driver/DriverContext";
 import { TruckLoadPlanner, type PlannerItem } from "@/components/truck/TruckLoadPlanner";
 import { formatInr, planLoads } from "@/lib/loadPlanner";
 import { MotionButton, press } from "@/components/driver/ui";
+import { RouteNotices } from "@/components/driver/RouteNotices";
 
 export default function TripsPage() {
   const d = useDriver();
@@ -38,6 +39,8 @@ export default function TripsPage() {
           {d.error}
         </div>
       )}
+
+      {hasOffer && <RouteNotices notices={d.routeNotices} />}
 
       <TruckLoadPlanner
         truck={d.truck}
