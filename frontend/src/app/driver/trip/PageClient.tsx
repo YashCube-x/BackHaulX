@@ -55,9 +55,9 @@ export default function ActiveTripPage() {
   const distanceTo = (p?: { lat: number; lon: number }) =>
     d.fix && p ? haversineM({ lat: d.fix.lat, lon: d.fix.lon }, p) : null;
 
-  const copyLink = async (id: number) => {
+  const copyLink = async (id: number, code?: string) => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/track/${id}`);
+      await navigator.clipboard.writeText(`${window.location.origin}/track/${code ?? id}`);
       setCopied(id);
       window.setTimeout(() => setCopied(null), 1800);
     } catch {
@@ -216,7 +216,7 @@ export default function ActiveTripPage() {
                 )}
                 <button
                   type="button"
-                  onClick={() => void copyLink(c.id)}
+                  onClick={() => void copyLink(c.id, c.tracking_code)}
                   aria-label={`Copy tracking link for ${c.title}`}
                   className="flex h-12 items-center gap-1.5 rounded-lg border border-[#111111]/30 px-3 text-xs font-bold"
                 >

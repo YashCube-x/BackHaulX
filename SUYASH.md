@@ -13,6 +13,36 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Auth pages polish, logout dialog fix, favicon
+- What Changed: frontend/src/app/(site)/login + register (white bg, consistent corners), components/SiteFooter.tsx (slim strip on auth pages), components/Navbar.tsx (signed-out header on /login and /register), components/ConfirmLogout.tsx (portal to body, fixes map overlapping the dialog), app/favicon.ico (brand truck)
+- Contract Impact: None
+- Action needed: None
+
+### [2026-12-10] — Admin pages split, live map upgrade, logout confirm, hero spacing
+- What Changed: frontend/src/app/admin/ (AdminSidebar, TripsPanel + /admin/trips, DriverKycPanel + /admin/driver-kyc, StaffPanel + /admin/staff, AdminMap hover trip cards + 3D truck + full-screen, page.tsx); components/ConfirmLogout.tsx used in Navbar, admin sidebar, driver profile; Navbar user pill links to role home; landing hero fills viewport. Edited admin/ at Suryansh's request.
+- Contract Impact: None (uses existing /admin/control-tower, /admin/drivers, /admin/drivers/{id}/kyc, /admin/users)
+- Action needed: Suryansh: review admin pages; optionally add `shipper_name` to consignments in /admin/control-tower (map card shows it when present)
+
+### [2026-12-10] — Remove remaining mock data + admin Trips section
+- What Changed: frontend/src/app/admin/page.tsx (DEMO data and isMockMode branches removed; new "Trips" sidebar item + section listing active/past trips from /admin/control-tower), app/(site)/login/page.tsx (demo-fill button and hardcoded demo creds removed), lib/api.ts (isMockMode shim removed). Edited admin/ at Suryansh's request.
+- Contract Impact: None (uses existing GET /api/v1/admin/control-tower)
+- Action needed: Suryansh: review admin Trips section; landing page truck showcase (static illustration) kept
+
+### [2026-12-10] — Fix #37: public tracking via tracking_code + ws_token
+- What Changed: frontend/src/lib/api.ts, components/track/useLiveTrack.ts, app/(site)/track/[id]/page.tsx, components/landing/TrackWidget.tsx, components/ShipperPortalClient.tsx, app/driver/trip/PageClient.tsx
+- Contract Impact: Uses tracking_code and ws_token per API_CONTRACTS.md; falls back to numeric id if backend omits tracking_code
+- Action needed: Monika: re-test /track/BHX-… logged out and /track/1 not-found, then close #37
+
+### [2026-12-10] — Auth: adopt /auth/refresh + /auth/logout (Refs #32)
+- What Changed: frontend/src/lib/api.ts (single-flight refresh on 401, api.logout), components/Navbar.tsx, app/driver/profile/PageClient.tsx
+- Contract Impact: Uses /auth/refresh and /auth/logout per API_CONTRACTS.md; 404/405 treated as unavailable
+- Action needed: Suryansh: merge backend for /auth/me, /auth/refresh, /auth/logout
+
+### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).
+- Contract Impact: Additive auth endpoints (`GET /auth/me` matches `api.getMe()` from PR #33); `GET /uploads/...` requires Bearer auth or signed URL.
+- Action needed: Suyash: optional `/auth/refresh` & `/auth/logout` wiring; delete `isMockMode()` shim after `suryansh/fix-long-corridor-matching` merges. Monika: include `/auth/me` KYC sync in E2E.
+
 ### [2026-12-10] — Fix #31 (no mock/demo data) and #32 (auto-sync) (Modules 5, 6, 8, 9)
 - What Changed: `frontend/src/lib/api.ts` (all mock handlers, `setMockMode`, localStorage mock flags, auto-mock-on-TypeError removed; network failures now throw `NETWORK_ERROR`; stale `backhaulx_mock_*` keys cleared; new `api.getMe()` + `submitDriverKyc` updates the stored user); `lib/driverMock.ts` deleted; `lib/useSessionUser.ts` (`useKycSync`, 5 s poll while tab visible and not VERIFIED, plus focus/visibility); `components/driver/{DriverContext,useGpsTelemetry}.tsx` (no simulated drive, empty `booked`, re-sync `/trips/active` on focus); `components/track/useLiveTrack.ts`; `app/driver/{trip,earnings}/PageClient.tsx`; `components/LandingTruck.tsx` (inline static showcase); `components/ShipperPortalClient.tsx` (quiet 8 s poll + focus refresh); `app/(site)/{login,track/[id]}/page.tsx`.
 - Contract Impact: `api.getMe()` calls `GET /api/v1/auth/me` as described in issue #32. It is not in API_CONTRACTS.md and the backend returns 404 today; the client treats 404/405/401 as "not available" and stops polling, so nothing breaks until Suryansh ships it.

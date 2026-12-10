@@ -5,11 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Truck, Menu, X, LogOut } from "lucide-react";
 import {
+  api,
   AuthUser,
-  clearAuthSession,
   getStoredUser,
 } from "@/lib/api";
 import { homeFor } from "@/lib/roles";
+import { ConfirmLogout } from "@/components/ConfirmLogout";
 
 const SITE_LINKS = [
   { label: "Home", href: "/" },
@@ -21,7 +22,10 @@ const SITE_LINKS = [
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [sessionUser, setUser] = useState<AuthUser | null>(null);
+  // On sign-in / register pages show the signed-out header, even if an old session is still stored.
+  const authPage = pathname === "/login" || pathname === "/register";
+  const user = authPage ? null : sessionUser;
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -36,8 +40,14 @@ export function Navbar() {
     };
   }, []);
 
+  const [confirmOut, setConfirmOut] = useState(false);
   const handleLogout = () => {
-    clearAuthSession();
+    setMobileOpen(false);
+    setConfirmOut(true);
+  };
+  const doLogout = () => {
+    setConfirmOut(false);
+    void api.logout();
     setUser(null);
     router.push("/login");
   };
@@ -83,12 +93,16 @@ export function Navbar() {
         <div className="hidden items-center gap-3 md:flex">
           {user ? (
             <div className="flex items-center gap-2.5">
-              <span className="rounded-full border border-[#E2E8F0] bg-[#FAFAF7] px-3.5 py-1.5 text-xs font-semibold text-[#111111]">
+              <Link
+                href={homeFor(user.role)}
+                aria-label={`Open ${user.role.toLowerCase()} dashboard`}
+                className="rounded-full border border-[#E2E8F0] bg-[#FAFAF7] px-3.5 py-1.5 text-xs font-semibold text-[#111111] transition hover:border-[#111111]/40 hover:bg-white"
+              >
                 {user.name}{" "}
                 <span className="ml-1.5 rounded-full bg-[#F5C400] px-2 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
                   {user.role}
                 </span>
-              </span>
+              </Link>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -169,6 +183,7 @@ export function Navbar() {
           </div>
         </div>
       )}
+      <ConfirmLogout open={confirmOut} onCancel={() => setConfirmOut(false)} onConfirm={doLogout} />
     </header>
   );
 }

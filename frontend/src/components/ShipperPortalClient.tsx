@@ -387,7 +387,7 @@ export function ShipperPortalClient() {
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wide text-emerald-800">
-                    Consignment #{createdBanner.id} Created
+                    Consignment {createdBanner.tracking_code ?? `#${createdBanner.id}`} Created
                   </span>
                   <StatusBadge status={createdBanner.status} />
                 </div>
@@ -692,7 +692,7 @@ export function ShipperPortalClient() {
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-xs font-bold text-slate-500">
-                            #{item.id}
+                            {item.tracking_code ?? `#${item.id}`}
                           </span>
                           <StatusBadge status={item.status} />
                           {item.assigned_trip_id && (
@@ -707,7 +707,7 @@ export function ShipperPortalClient() {
                         </h3>
                         {item.status !== "CREATED" && item.status !== "CANCELLED" && (
                           <Link
-                            href={`/track/${item.id}${item.assigned_trip_id ? `?trip=${item.assigned_trip_id}` : ""}`}
+                            href={`/track/${item.tracking_code ?? item.id}${item.assigned_trip_id ? `?trip=${item.assigned_trip_id}` : ""}`}
                             className="mt-2 inline-flex min-h-9 items-center gap-1 rounded-[5px] bg-[#111111] px-3 text-xs font-bold text-[#F5C400]"
                           >
                             <MapPin className="h-3.5 w-3.5" /> Track live
