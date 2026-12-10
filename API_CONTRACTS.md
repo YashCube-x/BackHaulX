@@ -63,7 +63,7 @@
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/consignments/quote` | Instant pooled vs market quote | Req: `{origin_lat, origin_lon, dest_lat, dest_lon, weight_kg}` ➔ Res: `{market_rate_inr, pooled_rate_inr, savings_pct}` |
 | `POST` | `/api/v1/consignments` | Book new LTL consignment | Req: `{title, weight_kg, pickup_name, pickup_lat, pickup_lon, dropoff_name, dropoff_lat, dropoff_lon, window_start, window_end, length_cm?, width_cm?, height_cm?, volume_cbm?, cargo_category?}` ➔ Res: `{id, tracking_code, status: "CREATED", pickup_otp, delivery_otp}` |
-| `GET` | `/api/v1/consignments/my` | Seller's / Customer's shipments | Res: `[{id, tracking_code, title, status, weight_kg, volume_cbm, cargo_category, length_cm?, width_cm?, height_cm?, offered_rate, pickup_otp, delivery_otp, assigned_trip_id, pickup_name, pickup_lat, pickup_lon, dropoff_name, dropoff_lat, dropoff_lon}]` |
+| `GET` | `/api/v1/consignments/my` | Seller's / Customer's shipments | Res: `[{id, tracking_code, title, status, weight_kg, volume_cbm, cargo_category, length_cm?, width_cm?, height_cm?, offered_rate, pickup_otp, delivery_otp, assigned_trip_id, pickup_name, pickup_lat, pickup_lon, dropoff_name, dropoff_lat, dropoff_lon, pod_photo_url?}]` |
 | `GET` | `/api/v1/consignments/{id}/track` | Live tracking snapshot (`tracking_code` public; numeric `id` restricted to participant/admin) | Res: `{id, tracking_code, status, trip_id, ws_token, driver_name, vehicle_reg, eta_minutes, last_lat, last_lon, route_polyline}` (public callers MUST pass `BHX-XXXXXXXX` `tracking_code` — unauthenticated numeric `{id}` returns `404 CONSIGNMENT_NOT_FOUND`; pass `?ws_token=<ws_token>` to `/ws/track/{trip_id}`) |
 
 ### C. Driver Trip Matching & Execution (`Module 2, 3, 4, 8`)

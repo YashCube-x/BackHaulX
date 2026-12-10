@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: Signed `pod_photo_url` on `GET /api/v1/consignments/my`
+- What Changed: `API_CONTRACTS.md` (added optional `pod_photo_url?` to `GET /api/v1/consignments/my` response); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible; exposes signed e-PoD photo URL directly to the authenticated shipper once delivered.
+- Action needed: Merge this contract PR first, then Suryansh's `suryansh/m4-shipper-pod-url` and Suyash's Shipper e-PoD UI issue.
+
 ### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
 - What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs
 - Contract Impact: None

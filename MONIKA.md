@@ -18,6 +18,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: Signed `pod_photo_url` on `GET /api/v1/consignments/my` (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added optional `pod_photo_url?` to `GET /api/v1/consignments/my` response); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible.
+- Action needed: Monika: optional E2E check verifying delivered consignment e-PoD photo visibility on `/shipper` after Suyash's UI PR merges.
+
 ### [2026-12-10] — Module 12: Micro-Hub Partner PWA (/hub) (Refs #50)
 - What Changed: `frontend/src/app/hub/page.tsx`, `frontend/src/app/hub/HubClient.tsx`, `frontend/src/app/hub/hubApi.ts`, `MONIKA.md` — added `/hub` gated by `RoleGate` (`HUB_STAFF`, `ADMIN`), QR/barcode scanner (`BarcodeDetector`) with manual ID / `BHX-XXXXXXXX` fallback (`api.trackConsignment`), `SCAN_IN`/`SCAN_OUT` with double-submit guard, optional GPS & notes, scan history view, `ConfirmLogout`, and single-flight 401 token refresh + cookie/CSRF support matching `api.ts` (`request()` in `api.ts` is unexported).
 - Contract Impact: Uses existing `POST /api/v1/hub/scans`, `GET /api/v1/hub/scans/{consignment_id}`, `GET /api/v1/consignments/{id}/track`, and `POST /api/v1/auth/refresh`.
