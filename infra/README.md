@@ -1,5 +1,7 @@
 # BackHaulX Local Docker Compose Stack
 
+> **Verification Status:** `docker compose config` and `docker compose up` are **unverified locally** because the `docker` CLI is not installed on this test machine (only YAML syntax was validated via Python `pyyaml`). Do not treat this stack as runtime-verified until you run the commands below on a machine with Docker installed.
+
 Isolated local development stack running **PostgreSQL 16 + PostGIS 3.4**, **Redis 7**, **FastAPI backend**, and **Next.js frontend**.
 
 ## 1. Configure (Optional Port Isolation)

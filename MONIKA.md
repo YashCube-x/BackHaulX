@@ -17,7 +17,7 @@
 ## Change Log (Newest First)
 
 ### [2026-12-10] — Infra: Isolated Local Docker Compose Stack (Refs #52)
-- What Changed: `infra/docker-compose.yml`, `infra/frontend.Dockerfile`, `infra/.env.example`, `infra/README.md`, `MONIKA.md` — defined isolated `postgis` (`postgis/postgis:16-3.4`), `redis` (`redis:7-alpine`), `backend` (`../backend/Dockerfile`), and `frontend` (`infra/frontend.Dockerfile`) services with healthchecks, persistent named volumes, configurable project name/ports, and `.env.example`-safe defaults.
+- What Changed: `infra/docker-compose.yml`, `infra/frontend.Dockerfile`, `infra/.env.example`, `infra/README.md`, `MONIKA.md` — defined isolated `postgis` (`postgis/postgis:16-3.4`), `redis` (`redis:7-alpine`), `backend` (`../backend/Dockerfile`), and `frontend` (`infra/frontend.Dockerfile`) services with healthchecks, persistent named volumes, configurable project name/ports, and `.env.example`-safe defaults; documented in `infra/README.md` that `docker compose config / up` is unverified locally.
 - Contract Impact: None
 - Action needed: Suryansh: confirm service ports/seed flow (`alembic upgrade head && python -m app.seed`), run `docker compose -f infra/docker-compose.yml config` and `up` on a machine with Docker installed, and review PR #84 (`Refs #52`). Note: `docker` CLI is not available on Monika's machine, so compose was never booted locally.
 
