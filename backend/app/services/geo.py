@@ -1,5 +1,6 @@
 """Geospatial utilities: OSRM routing, Google precision-5 polyline, PostGIS ST_Buffer/ST_Contains pruning."""
 
+import asyncio
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -40,6 +41,7 @@ _osrm_table_cache: OrderedDict[
     str, tuple[float, tuple[list[list[int]], list[list[int]]]]
 ] = OrderedDict()
 _osrm_http_client: httpx.AsyncClient | None = None
+_osrm_http_client_loop: asyncio.AbstractEventLoop | None = None
 
 _IST_OFFSET = timedelta(hours=5, minutes=30)
 
@@ -103,18 +105,32 @@ def compute_curfew_intervals_minutes(
 
 
 def _get_osrm_client(timeout_seconds: float) -> httpx.AsyncClient:
-    global _osrm_http_client
-    if _osrm_http_client is None or _osrm_http_client.is_closed:
+    global _osrm_http_client, _osrm_http_client_loop
+    running_loop = asyncio.get_running_loop()
+    if (
+        _osrm_http_client is None
+        or _osrm_http_client.is_closed
+        or _osrm_http_client_loop is not running_loop
+    ):
         _osrm_http_client = httpx.AsyncClient(timeout=timeout_seconds)
+        _osrm_http_client_loop = running_loop
     return _osrm_http_client
 
 
 async def close_osrm_http_client() -> None:
     """Close shared OSRM HTTP client cleanly on app shutdown."""
-    global _osrm_http_client
-    if _osrm_http_client is not None and not _osrm_http_client.is_closed:
-        await _osrm_http_client.aclose()
+    global _osrm_http_client, _osrm_http_client_loop
+    client = _osrm_http_client
+    client_loop = _osrm_http_client_loop
     _osrm_http_client = None
+    _osrm_http_client_loop = None
+    if client is not None and not client.is_closed:
+        try:
+            running_loop = asyncio.get_running_loop()
+            if client_loop is None or (client_loop is running_loop and not client_loop.is_closed()):
+                await client.aclose()
+        except RuntimeError:
+            pass
 
 
 def _osrm_cache_key(waypoints: Sequence[tuple[float, float]]) -> str:
