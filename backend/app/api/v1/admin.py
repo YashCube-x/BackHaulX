@@ -37,6 +37,7 @@ from app.schemas.auth import AdminCreateUserRequest, AuthUserSchema
 from app.schemas.kyc import AdminDriverKycPatchRequest, AdminDriverKycPatchResponse
 from app.services.audit import record_audit_log
 from app.services.escrow import record_escrow_event
+from app.services.expiration import expire_stale_consignments
 from app.services.geo import decode_polyline, downsample_route
 from app.services.realtime import realtime_hub
 from app.services.trip_sync import recalculate_trip_after_consignment_change
@@ -350,11 +351,12 @@ async def admin_reassign_consignment(
         ConsignmentStatus.DELIVERED,
         ConsignmentStatus.SETTLED,
         ConsignmentStatus.CANCELLED,
+        ConsignmentStatus.EXPIRED,
     }:
         raise AppError(
             400,
             "INVALID_STATE_TRANSITION",
-            "Delivered, settled, or cancelled consignments cannot be reassigned.",
+            "Delivered, settled, cancelled, or expired consignments cannot be reassigned.",
         )
 
     old_trip_id = consignment.assigned_trip_id
@@ -469,6 +471,16 @@ async def admin_reset_otp_lock(
     )
     await db.commit()
     return {"consignment_id": consignment.id, "otp_failed_attempts": 0}
+
+
+@router.post("/consignments/expire-stale")
+async def admin_expire_stale_consignments(
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Expire overdue unassigned consignments and issue idempotent escrow refunds."""
+    expired_ids = await expire_stale_consignments(db)
+    return {"expired_count": len(expired_ids), "expired_ids": expired_ids}
 
 
 @router.post("/consignments/{id}/geofence-override")

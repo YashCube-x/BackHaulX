@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** V2 Optimizer, Disputes/Ratings/Audit & Cookie Security on `suryansh/v2-optimizer-disputes-security` (migration `0005_v2_features` applied on Neon Postgres; PR #34 on `suryansh/fix-long-corridor-matching` open & clean)
-- **Next Up:** Merge `suryansh/contract-auth-session` -> PR #34 -> V2 contract PR -> `suryansh/v2-optimizer-disputes-security`; Suyash & Monika wire new V2 endpoints per filed GitHub issues.
+- **Active Phase:** Module 4 `EXPIRED` consignment lifecycle & expiration sweep on `suryansh/m4-expired-lifecycle` (Refs #58)
+- **Next Up:** Merge into `main` after contract PR #89; wire scheduled sweep into Celery worker (`SURYANSH-01`).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Module 4: `EXPIRED` Consignment Lifecycle & Sweep (Refs #58)
+- What Changed: `backend/app/db/base.py` (`ConsignmentStatus.EXPIRED`), `backend/app/services/state_machine.py` (allow `CREATED`/`CORRIDOR_MATCHED` -> `EXPIRED`, terminal `EXPIRED`), `backend/app/services/expiration.py` (`expire_stale_consignments` with idempotent `REFUND` ledger entries), `backend/app/services/geo.py` (exclude `window_end <= now`), `backend/app/api/v1/{admin,hub}.py` (`POST /api/v1/admin/consignments/expire-stale`, guard reassign/hub scan on `EXPIRED`), `backend/tests/test_expired_lifecycle.py`.
+- Contract Impact: Implements `EXPIRED` and `POST /api/v1/admin/consignments/expire-stale` added in `API_CONTRACTS.md` (PR #89).
+- Action needed: Suyash: display `EXPIRED` badge cleanly in `/shipper` (already pre-wired in PR #86). Monika: cover expired-load handling in E2E after merge.
 
 ### [2026-12-10] — Contract PR Update: EXPIRED Consignment Lifecycle & Expiration Sweep (Refs #58)
 - What Changed: `API_CONTRACTS.md` (added `EXPIRED` to `ConsignmentStatus` and `POST /api/v1/admin/consignments/expire-stale`); updated `SURYANSH.md`, `SUYASH.md`, `MONIKA.md`.
