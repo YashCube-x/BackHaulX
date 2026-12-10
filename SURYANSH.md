@@ -6,12 +6,17 @@
 ---
 
 ## Current Status
-- **Active Phase:** Module 4 pluggable S3/R2 upload storage adapter (`STORAGE_BACKEND=local|s3`) on `suryansh/m4-s3-r2-uploads` (Refs #60)
-- **Next Up:** Merge into `main`, then fix Suryansh QA bugs (`#65`–`#69`, `#72`–`#76`) and implement Celery (`#57`), Razorpay sandbox (`#59`), and Notifications (`#61`).
+- **Active Phase:** Backend QA hardening & regression fixes (`#65`, `#66`, `#67`, `#68`, `#69`) on `suryansh/fix-65-69-backend-hardening`
+- **Next Up:** Peer review & merge; Monika re-tests `#65`–`#69` on `main`.
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — Backend QA Hardening: CORS on 500, Standard 404 Envelope, Windows Dual-Stack & Track/Upload Guards (Refs #65 #66 #67 #68 #69)
+- What Changed: `backend/app/core/errors.py` (switched to `starlette.exceptions.HTTPException` so unmatched 404s return `{error_code, message, details}`, added CORS headers on 500/HTTP error responses), `backend/app/services/geo.py` (loop-aware OSRM client cleanup avoiding closed-loop `RuntimeError`), `backend/app/__main__.py` + `backend/README.md` (`python -m app` dual-stack IPv4+IPv6 socket binding for Windows `localhost`), `backend/tests/test_qa_hardening.py` (verified `#65`–`#69`).
+- Contract Impact: None (aligns 404/500 responses with `API_CONTRACTS.md` §5).
+- Action needed: Monika: re-test `#65`, `#66`, `#67`, `#68`, and `#69` (`python -m app`) after merge to close.
 
 ### [2026-12-10] — Module 4: Pluggable S3 / Cloudflare R2 Object Storage Adapter (Refs #60)
 - What Changed: `backend/app/core/config.py` (`storage_backend`, `s3_bucket`, `s3_region`, `s3_endpoint_url`, `s3_access_key_id`, `s3_secret_access_key`, `s3_presign_ttl_seconds`), `backend/app/services/uploads.py` (AWS SigV4 `PUT` upload + presigned `GET` URL builder behind `STORAGE_BACKEND=s3`, preserving `STORAGE_BACKEND=local` fallback and magic-byte/5 MB validation), `backend/tests/test_s3_uploads.py`.
