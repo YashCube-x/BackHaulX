@@ -8,16 +8,29 @@
 ---
 
 ## Current Status
-- **Active Phase:** Onboarded. Not started.
-- **Suggested first tasks (in order):**
-  1. `infra/docker-compose.yml` (PostgreSQL 16 + PostGIS, Redis) so all three laptops run the same stack. Coordinate service names/ports with Suryansh.
-  2. `.github/workflows/ci.yml`: run `npm run build` for `frontend/` and `mobile/` type-check on every PR.
-  3. `e2e/` Playwright skeleton for the flow: quote ➔ book consignment ➔ appears in `/shipper`.
-  4. Module 12 UI `/hub` and Module 11 invoice UI (Phase 3).
+- **Active Phase:** GitHub Actions CI workflow (`.github/workflows/ci.yml`) added for issue #53; PR open.
+- **Next Up:**
+  1. `e2e/` Playwright suite (#54) + CI E2E job.
+  2. Module 12 UI `/hub` (#50), Module 11 UI `/invoice` (#51), `infra/docker-compose.yml` (#52).
 
 ---
 
 ## Change Log (Newest First)
+
+### [2026-12-10] — CI: GitHub Actions PR & Main Checks (Refs #53)
+- What Changed: `.github/workflows/ci.yml`, `MONIKA.md` — added CI workflow triggered on `pull_request` and `push` to `main` with three required status checks: `backend-tests` (Python 3.11, isolated SQLite `pytest -v`), `frontend-checks` (Node 22, `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run build`), and `mobile-typecheck` (Node 22, `npm run typecheck`).
+- Contract Impact: None
+- Action needed: Suryansh / Suyash: review `.github/workflows/ci.yml` (`Refs #53`) and mark `Backend pytest` + `Frontend lint, typecheck & build` as required branch-protection checks on `main`. Note: CI runs isolated SQLite tests and safe dummy env vars (never touches persistent DBs).
+
+### [2026-12-10] — Contract PR Update: V2 Volumetric/Cargo, Curfews, Disputes/Ratings & Cookie/Geofence Security (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added V2 volumetric/cargo fields, city curfew flags, `/disputes`, `/consignments/{id}/rate`, `/admin/disputes`, `/admin/audit-logs`, `/admin/consignments/{id}/geofence-override`, `override_code`, and `X-Auth-Mode: cookie`); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible; covers Suyash's PR #46 and Suryansh's `suryansh/v2-optimizer-disputes-security`.
+- Action needed: Monika: verify #32, #42, #43, #44 and `/admin/disputes` in E2E after backend PRs merge, and run `alembic upgrade head` (`0005_v2_features`).
+
+### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token` (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `tracking_code` `BHX-XXXXXXXX` + `ws_token` on tracking endpoints; unauthenticated numeric ID lookups on `/track` return `404`).
+- Contract Impact: Additive `tracking_code` and `ws_token` fields; public tracking tests must use `tracking_code`.
+- Action needed: Monika: use `tracking_code` in Playwright `/track` E2E tests and run `alembic upgrade head` (`0004_m2_tracking_code`).
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).

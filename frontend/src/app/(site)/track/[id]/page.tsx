@@ -31,7 +31,7 @@ function mask(reg: string | null) {
 
 export default function TrackPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<main className="mx-auto max-w-5xl px-4 py-6 text-sm">Loading shipment…</main>}>
+    <Suspense fallback={<div className="mx-auto max-w-5xl px-4 py-6 text-sm">Loading shipment…</div>}>
       <TrackView params={params} />
     </Suspense>
   );
@@ -48,7 +48,7 @@ function TrackView({ params }: { params: Promise<{ id: string }> }) {
   const firstName = t.snapshot?.driver_name?.split(" ")[0] ?? null;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6">
+    <div className="mx-auto max-w-5xl px-4 py-6">
       <Link href="/shipper" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold">
         <ArrowLeft className="h-4 w-4" /> My shipments
       </Link>
@@ -105,6 +105,6 @@ function TrackView({ params }: { params: Promise<{ id: string }> }) {
           {t.updatedAt && <p className="num text-xs text-neutral-500">Updated {t.updatedAt.toLocaleTimeString("en-IN")}</p>}
         </aside></Reveal>
       </div>
-    </main>
+    </div>
   );
 }
