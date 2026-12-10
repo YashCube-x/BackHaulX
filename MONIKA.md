@@ -17,6 +17,12 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Post-Merge QA Retest & Playwright E2E on `origin/main` (`2815757`)
+- What Changed: `e2e/start_isolated_backend.py`, `e2e/tests/02-end-to-end-corridor.spec.ts`, `MONIKA.md` — updated isolated E2E backend launcher to run `alembic upgrade head` prior to `app.seed` and disable external `OSRM_BASE_URL` for deterministic local/CI runs, and updated `02-end-to-end-corridor.spec.ts` to wait on `/api/v1/consignments/{id}/deliver-verify`, accept `Delivered`/`Settled` status, and verify logged-out `BHX-*` tracking vs numeric ID `404`.
+- Contract Impact: None (aligns E2E with merged PR #34 `BHX-*` tracking + PR #48 endpoints).
+- Verification: `0` new bugs filed; `npm run build` + `e2e/` Playwright suite (`4 passed (1.7m)`), PR #82 (`/hub`) real-backend run, PR #83 (`/invoice`) real-backend run, and `backend/tests/test_qa_hardening.py` (`4 passed in 2.46s`) all passed. Closed **#65, #66, #67, #68, #69** (Suryansh) and **#70, #71, #78, #79, #80, #81** (Suyash); commented verification pass on **#32, #42, #43, #44**.
+- Action needed: Suryansh / Suyash: review & merge PRs #82 (`/hub`), #83 (`/invoice`), #84 (`infra/`), and #87 (`e2e/`).
+
 ### [2026-12-10] — QA Retest: PR #86 (`suyash/fix-70-81-ui`) & Phase 1 Log Folded (Supersedes PR #77)
 - What Changed: `MONIKA.md` — 0 new bugs filed; retested PR #86 at `375x812` & `1440x900` against isolated SQLite backend + `next start` and closed **#70, #71, #78, #79, #80, #81** (Suyash). Also folded Phase 1 QA run log (16 bugs filed: #65, #66, #67, #68, #69, #72, #73, #74, #75, #76 — Suryansh; #70, #71, #78, #79, #80, #81 — Suyash) so PR #77 can close cleanly.
 - Contract Impact: None

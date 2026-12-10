@@ -14,6 +14,7 @@ test.describe("End-to-end BackHaulX corridor workflow (Shipper -> Admin -> Drive
     test.setTimeout(120_000);
     const loadTitle = `E2E Footwear Pallets ${Date.now()}`;
     let createdId = 0;
+    let trackingCode = "";
     let pickupOtp = "";
     let deliveryOtp = "";
 
@@ -38,9 +39,11 @@ test.describe("End-to-end BackHaulX corridor workflow (Shipper -> Admin -> Drive
     expect(createRes.status()).toBe(201);
     const createdJson = await createRes.json();
     createdId = createdJson.id;
+    trackingCode = createdJson.tracking_code;
     pickupOtp = createdJson.pickup_otp;
     deliveryOtp = createdJson.delivery_otp;
     expect(createdId).toBeGreaterThan(0);
+    expect(trackingCode).toMatch(/^BHX-[A-Z0-9]+$/);
     expect(pickupOtp).toMatch(/^\d{4}$/);
     expect(deliveryOtp).toMatch(/^\d{4}$/);
 
@@ -117,28 +120,37 @@ test.describe("End-to-end BackHaulX corridor workflow (Shipper -> Admin -> Drive
       mimeType: "image/png",
       buffer: ONE_BY_ONE_PNG,
     });
-    await driverPage.getByRole("button", { name: /Confirm delivery/i }).click();
-    await expect(loadCard.getByText(/Delivered/i).first()).toBeVisible();
+    const [deliverRes] = await Promise.all([
+      driverPage.waitForResponse(
+        (r) => r.url().endsWith(`/api/v1/consignments/${createdId}/deliver-verify`) && r.request().method() === "POST"
+      ),
+      driverPage.getByRole("button", { name: /Confirm delivery/i }).click(),
+    ]);
+    expect(deliverRes.status()).toBe(200);
+    await expect(loadCard.getByText(/Delivered ·/i)).toBeVisible();
 
     // Also deliver any other bundled load or check /driver/earnings
     await driverPage.goto("/driver/earnings");
     await expect(driverPage.getByRole("heading", { name: /Earnings/i })).toBeVisible();
 
-    // 4. Cross-screen status verification: Shipper and Admin both reflect Delivered
+    // 4. Cross-screen status verification: Shipper and Admin both reflect Delivered/Settled
     await shipperPage.reload();
     await shipperPage.getByRole("button", { name: /^Delivered$/i }).click();
     await expect(shipperPage.getByText(loadTitle).first()).toBeVisible();
 
     await adminPage.goto("/admin");
     await expect(adminPage.getByText(`#${createdId} ${loadTitle}`)).toBeVisible();
-    await expect(adminPage.getByText(/DELIVERED • Trip #/i).first()).toBeVisible();
+    await expect(adminPage.getByText(/(DELIVERED|SETTLED) • Trip #/i).first()).toBeVisible();
 
-    // 5. Public tracking check (logged out)
+    // 5. Public tracking check (logged out uses non-enumerable BHX-* tracking_code; numeric ID returns not found)
     const anonCtx = await browser.newContext();
     const anonPage = await anonCtx.newPage();
+    await anonPage.goto(`/track/${trackingCode}`);
+    await expect(anonPage.getByRole("heading", { level: 1 })).toContainText(trackingCode);
+    await expect(anonPage.getByText(/Delivered|Settled/i).first()).toBeVisible();
+
     await anonPage.goto(`/track/${createdId}`);
-    await expect(anonPage.getByRole("heading", { level: 1 })).toContainText(`#${createdId}`);
-    await expect(anonPage.getByText("Delivered").first()).toBeVisible();
+    await expect(anonPage.getByText(/not found/i).first()).toBeVisible();
 
     // Verify invoice endpoint works for authorized seller directly via API
     const sellerToken = await shipperPage.evaluate(() => localStorage.getItem("backhaulx_access_token"));
