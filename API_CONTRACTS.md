@@ -89,6 +89,15 @@
 | `POST` | `/api/v1/admin/consignments/expire-stale` | Admin triggers idempotent sweep of overdue unassigned consignments (`EXPIRED` + escrow `REFUND`) | Res: `{expired_count, expired_ids}` |
 | `GET` | `/api/v1/admin/audit-logs` | Admin immutable audit trail | Res: `[{id, actor_user_id, actor_name, actor_role, action, target_type, target_id, details, created_at}]` |
 
+### E. Sandbox Payments, Background Workers & Notifications (`Phase B/C` — Suryansh)
+| Method | Endpoint | Purpose | Request / Response Key Fields |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/payments/checkout/order` | Create sandbox Razorpay checkout order for a consignment | Req: `{consignment_id}` ➔ Res: `{order_id, amount_paise, currency, consignment_id, mode, key_id}` |
+| `POST` | `/api/v1/payments/checkout/verify` | Verify Razorpay checkout signature & record idempotent escrow lock | Req: `{consignment_id, razorpay_order_id, razorpay_payment_id, razorpay_signature}` ➔ Res: `{verified, ledger_id, settlement_status}` |
+| `POST` | `/api/v1/payments/payouts/{consignment_id}/retry` | Admin retries sandbox RazorpayX advance/settlement payout | Req: `{event_type, simulate_failure?}` ➔ Res: `{status, payout_id, attempts, ledger_id}` |
+| `GET` | `/api/v1/admin/worker-health` | Admin Celery worker & Beat schedule monitoring snapshot | Res: `{broker_configured, always_eager, registered_tasks, beat_schedule}` |
+| `GET` | `/api/v1/admin/notifications` | Admin outbound WhatsApp/SMS delivery & failure log | Res: `[{id, consignment_id, channel, template, recipient, status, attempts, provider, error_message, created_at}]` |
+
 ---
 
 ## 4. Real-Time WebSocket Contract (`Module 7, 9, 10`)

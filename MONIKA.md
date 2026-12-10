@@ -17,6 +17,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: Sandbox Payments, Worker Health & Notifications (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added Section 3E: Razorpay sandbox checkout/payout retry, `/admin/worker-health`, `/admin/notifications`); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible.
+- Action needed: Monika: verify `/admin/worker-health` and sandbox payment/notification logs in CI/E2E after Phase B/C backend PRs merge.
+
 ### [2026-12-10] — Contract PR Update: EXPIRED Consignment Lifecycle & Expiration Sweep (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `EXPIRED` to `ConsignmentStatus` and `POST /api/v1/admin/consignments/expire-stale`); updated all 3 logs.
 - Contract Impact: Additive enum (`EXPIRED`) and admin sweep endpoint.

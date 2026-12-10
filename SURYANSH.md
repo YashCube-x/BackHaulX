@@ -18,6 +18,11 @@
 - Contract Impact: None.
 - Action needed: Monika: re-test `#72`, `#73`, `#74`, `#75`, `#76` and close `#28` after merge.
 
+### [2026-12-10] — Contract PR Update: Sandbox Payments, Worker Health & Notifications (Refs #57 #59 #61)
+- What Changed: `API_CONTRACTS.md` (added Section 3E covering Razorpay sandbox checkout/payout retry endpoints, `/admin/worker-health`, and `/admin/notifications`); updated all 3 logs.
+- Contract Impact: Additive Phase B/C endpoints (live money movement and real SMS/WhatsApp remain disabled by default).
+- Action needed: Merge this contract PR first, then Celery (`#57`), Razorpay sandbox (`#59`), and Notifications (`#61`) backend PRs.
+
 ### [2026-12-10] — Module 4: Pluggable S3 / Cloudflare R2 Object Storage Adapter (Refs #60)
 - What Changed: `backend/app/core/config.py` (`storage_backend`, `s3_bucket`, `s3_region`, `s3_endpoint_url`, `s3_access_key_id`, `s3_secret_access_key`, `s3_presign_ttl_seconds`), `backend/app/services/uploads.py` (AWS SigV4 `PUT` upload + presigned `GET` URL builder behind `STORAGE_BACKEND=s3`, preserving `STORAGE_BACKEND=local` fallback and magic-byte/5 MB validation), `backend/tests/test_s3_uploads.py`.
 - Contract Impact: None (`POST /api/v1/uploads` still returns `{url}`, either `/uploads/...` or presigned HTTPS URL).
