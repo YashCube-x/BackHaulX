@@ -105,6 +105,8 @@ async def test_state_machine_otp_pod_and_full_journey(
     )
     assert c_res.status_code == 201
     cid = c_res.json()["id"]
+    tracking_code = c_res.json()["tracking_code"]
+    assert tracking_code.startswith("BHX-") and len(tracking_code) == 12
     pickup_otp = c_res.json()["pickup_otp"]
     delivery_otp = c_res.json()["delivery_otp"]
     assert len(pickup_otp) == 4 and len(delivery_otp) == 4
@@ -220,10 +222,21 @@ async def test_state_machine_otp_pod_and_full_journey(
     assert ok_d.status_code == 200
     assert ok_d.json() == {"status": "DELIVERED", "settlement_status": "SETTLED"}
 
-    # 10. Public tracking snapshot confirms final state and polyline
-    trk = await client.get(f"/api/v1/consignments/{cid}/track")
+    # 10. Numeric ID enumeration is blocked unauthenticated; opaque tracking_code works publicly
+    unauth_num = await client.get(f"/api/v1/consignments/{cid}/track")
+    assert unauth_num.status_code == 404
+
+    auth_num = await client.get(
+        f"/api/v1/consignments/{cid}/track",
+        headers={"Authorization": f"Bearer {seller_token}"},
+    )
+    assert auth_num.status_code == 200
+
+    trk = await client.get(f"/api/v1/consignments/{tracking_code.lower()}/track")
     assert trk.status_code == 200
     tjson = trk.json()
+    assert tjson["tracking_code"] == tracking_code
+    assert tjson["ws_token"]
     assert tjson["status"] == "DELIVERED"
     assert tjson["trip_id"] == trip_id
     assert tjson["driver_name"] == "E2E Driver"

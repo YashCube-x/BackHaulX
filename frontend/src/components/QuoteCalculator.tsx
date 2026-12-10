@@ -117,7 +117,7 @@ export function QuoteCalculator() {
     <div className="rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-xl shadow-slate-200/70 sm:p-7">
       <div className="mb-5 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5C400] text-[#111111] shadow-xs">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5C400] text-[#111111] shadow-xs">
             <Calculator className="h-5 w-5" />
           </span>
           <div>
@@ -294,12 +294,12 @@ export function QuoteCalculator() {
 
       {quote && (
         <div className="mt-5 rounded-2xl border border-[#E2E8F0] bg-[#FAFAF7] p-4">
-          <div className="grid grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 gap-3.5 min-[420px]:grid-cols-2">
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-3.5">
               <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
                 Market Rate (FTL)
               </div>
-              <div className="mt-1 font-mono text-xl font-bold text-slate-400 line-through tabular-nums">
+              <div className="mt-1 break-words font-mono text-xl font-bold text-slate-400 line-through tabular-nums">
                 ₹{quote.market_rate_inr.toLocaleString("en-IN")}
               </div>
               <div className="mt-0.5 text-[11px] text-slate-400">
@@ -308,7 +308,7 @@ export function QuoteCalculator() {
             </div>
 
             <div className="rounded-xl border-2 border-[#10B981] bg-white p-3.5 shadow-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-[11px] font-bold uppercase tracking-wide text-[#10B981]">
                   BackHaulX Pooled
                 </span>
@@ -317,7 +317,7 @@ export function QuoteCalculator() {
                   -{quote.savings_pct}%
                 </span>
               </div>
-              <div className="mt-1 font-mono text-2xl font-black text-[#111111] tabular-nums">
+              <div className="mt-1 break-words font-mono text-2xl font-black text-[#111111] tabular-nums">
                 ₹{quote.pooled_rate_inr.toLocaleString("en-IN")}
               </div>
               <div className="mt-0.5 text-[11px] font-semibold text-emerald-700">

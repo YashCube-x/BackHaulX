@@ -310,7 +310,8 @@ export function ShipperPortalClient() {
       setCopiedOtp(key);
       setTimeout(() => setCopiedOtp(null), 1500);
     } catch {
-      // Clipboard unavailable
+      setFormError("Could not copy the OTP automatically. Please select and copy it manually.");
+      setTimeout(() => setFormError(null), 4000);
     }
   };
 
@@ -480,6 +481,7 @@ export function ShipperPortalClient() {
                     Pickup Location
                   </span>
                   <select
+                    aria-label="Pickup hub"
                     value={pickupHubIdx}
                     onChange={(e) =>
                       handlePickupHubSelect(Number(e.target.value))
@@ -531,6 +533,7 @@ export function ShipperPortalClient() {
                     Dropoff Location
                   </span>
                   <select
+                    aria-label="Dropoff hub"
                     value={dropoffHubIdx}
                     onChange={(e) =>
                       handleDropoffHubSelect(Number(e.target.value))
@@ -577,11 +580,12 @@ export function ShipperPortalClient() {
               {/* Time Window */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-slate-600">
+                  <label htmlFor="window-start" className="mb-1 flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-slate-600">
                     <Clock className="h-3 w-3" />
                     Window Start
                   </label>
                   <input
+                    id="window-start"
                     type="datetime-local"
                     required
                     value={windowStart}
@@ -590,11 +594,12 @@ export function ShipperPortalClient() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-slate-600">
+                  <label htmlFor="window-end" className="mb-1 flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-slate-600">
                     <Clock className="h-3 w-3" />
                     Window End
                   </label>
                   <input
+                    id="window-end"
                     type="datetime-local"
                     required
                     value={windowEnd}

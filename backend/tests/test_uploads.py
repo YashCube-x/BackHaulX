@@ -6,6 +6,7 @@ from httpx import AsyncClient
 import pytest
 
 from app.core.config import get_settings
+from app.services.uploads import sign_upload_url
 
 
 @pytest.fixture
@@ -63,9 +64,40 @@ async def test_upload_valid_jpeg_png_pdf_and_random_filenames(
         assert url.endswith(expected_ext)
         assert "evil" not in url
 
-        fetched = await client.get(url)
+        unauth = await client.get(url)
+        assert unauth.status_code == 401
+
+        fetched = await client.get(url, headers=headers)
         assert fetched.status_code == 200
         assert fetched.content == payload
+
+        signed_url = sign_upload_url(url)
+        assert signed_url is not None and "sig=" in signed_url
+        signed_res = await client.get(signed_url)
+        assert signed_res.status_code == 200
+        assert signed_res.content == payload
+
+
+async def test_uploads_reject_seller_role(
+    client: AsyncClient, isolated_upload_dir: Path
+) -> None:
+    seller = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Upload Seller",
+            "phone": "+91 98123 99999",
+            "email": "upload.seller@example.com",
+            "password": "Password@123",
+            "role": "SELLER",
+        },
+    )
+    res = await client.post(
+        "/api/v1/uploads",
+        headers={"Authorization": f"Bearer {seller.json()['access_token']}"},
+        data={"purpose": "KYC_DOC"},
+        files={"file": ("dl.jpg", b"\xff\xd8\xff\xe0test", "image/jpeg")},
+    )
+    assert res.status_code == 403
 
 
 async def test_upload_rejects_spoofed_extension_and_oversized_files(

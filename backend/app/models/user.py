@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, KycStatus, UserRole
@@ -56,6 +56,10 @@ class DriverProfile(Base):
     vehicle_reg: Mapped[str | None] = mapped_column(String(32), nullable=True)
     vehicle_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
     capacity_kg: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    capacity_cbm: Mapped[float] = mapped_column(Float, default=36.0, nullable=False)
+    reliability_score: Mapped[float] = mapped_column(Float, default=5.0, nullable=False)
+    rating_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    completed_trips_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     doc_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     kyc_status: Mapped[KycStatus] = mapped_column(
         Enum(KycStatus, name="kyc_status_enum", native_enum=False),

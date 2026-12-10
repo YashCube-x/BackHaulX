@@ -15,7 +15,8 @@ export type ConsignmentStatus =
   | "IN_TRANSIT"
   | "DELIVERED"
   | "SETTLED"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "EXPIRED";
 
 export type KycStatus = "PENDING" | "VERIFIED" | "REJECTED";
 

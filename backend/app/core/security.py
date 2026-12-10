@@ -1,12 +1,17 @@
 """Security helpers: password hashing, JWT tokens, and RBAC/KYC dependencies."""
 
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 import re
+import secrets
+import time
 from typing import Callable
+from uuid import uuid4
 
 import bcrypt
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +24,56 @@ from app.db.session import get_db
 from app.models.user import User
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+ACCESS_COOKIE_NAME = "bhx_access_token"
+REFRESH_COOKIE_NAME = "bhx_refresh_token"
+CSRF_COOKIE_NAME = "bhx_csrf"
+
+
+def set_auth_cookies(
+    response: Response,
+    access_token: str,
+    refresh_token: str | None = None,
+) -> None:
+    """Attach HttpOnly JWT cookies (+ readable CSRF token) on auth responses."""
+    settings = get_settings()
+    secure = settings.environment.strip().lower() == "production"
+    samesite = "lax"
+    response.set_cookie(
+        key=ACCESS_COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        secure=secure,
+        samesite=samesite,
+        path="/",
+        max_age=settings.access_token_expire_minutes * 60,
+    )
+    if refresh_token is not None:
+        response.set_cookie(
+            key=REFRESH_COOKIE_NAME,
+            value=refresh_token,
+            httponly=True,
+            secure=secure,
+            samesite=samesite,
+            path="/api/v1/auth",
+            max_age=settings.refresh_token_expire_days * 86400,
+        )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=secrets.token_hex(16),
+        httponly=False,
+        secure=secure,
+        samesite=samesite,
+        path="/",
+        max_age=settings.refresh_token_expire_days * 86400,
+    )
+
+
+def clear_auth_cookies(response: Response) -> None:
+    """Clear HttpOnly auth cookies and CSRF cookie on logout."""
+    response.delete_cookie(key=ACCESS_COOKIE_NAME, path="/")
+    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/v1/auth")
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/")
 
 
 def normalize_phone(phone: str) -> str:
@@ -52,6 +107,7 @@ def _create_token(
         "sub": str(user_id),
         "role": role.value,
         "type": token_type,
+        "jti": uuid4().hex,
         "iat": now,
         "exp": now + expires_delta,
     }
@@ -80,8 +136,8 @@ def create_refresh_token(user_id: int, role: UserRole) -> str:
     )
 
 
-def decode_access_token(token: str) -> dict:
-    """Decode and validate an access JWT, raising AppError on failure."""
+def _decode_token(token: str, expected_type: str) -> dict:
+    """Decode and validate a JWT of expected_type, raising AppError on failure."""
     settings = get_settings()
     try:
         payload = jwt.decode(
@@ -94,20 +150,88 @@ def decode_access_token(token: str) -> dict:
     except jwt.InvalidTokenError as exc:
         raise AppError(401, "INVALID_TOKEN", "Invalid authentication token.") from exc
 
-    if payload.get("type") != "access" or not payload.get("sub") or not payload.get("role"):
+    if payload.get("type") != expected_type or not payload.get("sub") or not payload.get("role"):
         raise AppError(401, "INVALID_TOKEN", "Invalid authentication token claims.")
     return payload
 
 
+def decode_access_token(token: str) -> dict:
+    """Decode and validate an access JWT, raising AppError on failure."""
+    return _decode_token(token, "access")
+
+
+def decode_refresh_token(token: str) -> dict:
+    """Decode and validate a refresh JWT, raising AppError on failure."""
+    return _decode_token(token, "refresh")
+
+
+_revoked_jtis: set[str] = set()
+
+
+async def revoke_token_jti(jti: str | None, ttl_seconds: int = 7 * 24 * 3600) -> None:
+    """Revoke a JWT ID in Redis (with in-memory fallback)."""
+    if not jti:
+        return
+    _revoked_jtis.add(jti)
+    from app.services.realtime import realtime_hub
+
+    client = await realtime_hub.get_redis()
+    if client is not None:
+        try:
+            await client.setex(f"backhaulx:revoked_jti:{jti}", max(60, ttl_seconds), "1")
+        except Exception:
+            pass
+
+
+async def is_token_revoked(jti: str | None) -> bool:
+    """Return True if a JWT ID has been revoked via logout/rotation."""
+    if not jti:
+        return False
+    if jti in _revoked_jtis:
+        return True
+    from app.services.realtime import realtime_hub
+
+    client = await realtime_hub.get_redis()
+    if client is not None:
+        try:
+            return bool(await client.exists(f"backhaulx:revoked_jti:{jti}"))
+        except Exception:
+            pass
+    return False
+
+
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """Resolve authenticated User from Bearer access token."""
-    if credentials is None or not credentials.credentials:
+    """Resolve authenticated User from Bearer header or HttpOnly access cookie."""
+    token: str | None = None
+    via_cookie = False
+    if credentials is not None and credentials.credentials:
+        token = credentials.credentials
+    else:
+        cookie_token = request.cookies.get(ACCESS_COOKIE_NAME)
+        if cookie_token:
+            token = cookie_token
+            via_cookie = True
+
+    if not token:
         raise AppError(401, "UNAUTHORIZED", "Authentication required. Please sign in.")
 
-    payload = decode_access_token(credentials.credentials)
+    if via_cookie and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME)
+        csrf_header = request.headers.get("X-CSRF-Token")
+        if (
+            not csrf_cookie
+            or not csrf_header
+            or not hmac.compare_digest(csrf_cookie.strip(), csrf_header.strip())
+        ):
+            raise AppError(403, "CSRF_FAILED", "Missing or invalid CSRF token.")
+
+    payload = decode_access_token(token)
+    if await is_token_revoked(payload.get("jti")):
+        raise AppError(401, "TOKEN_REVOKED", "Your session was signed out. Please sign in again.")
     try:
         user_id = int(payload["sub"])
     except (TypeError, ValueError) as exc:
@@ -126,6 +250,43 @@ async def get_current_user(
         raise AppError(401, "INVALID_TOKEN", "Token role does not match account.")
 
     return user
+
+
+async def get_optional_current_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """Resolve authenticated User if Bearer header or cookie is present, else None."""
+    has_bearer = credentials is not None and bool(credentials.credentials)
+    has_cookie = bool(request.cookies.get(ACCESS_COOKIE_NAME))
+    if not has_bearer and not has_cookie:
+        return None
+    return await get_current_user(request, credentials, db)
+
+
+def create_ws_tracking_token(trip_id: int, ttl_seconds: int = 24 * 3600) -> str:
+    """Issue a short-lived HMAC token scoped to trip_id for public /ws/track/{trip_id}."""
+    exp = int(time.time()) + max(60, ttl_seconds)
+    msg = f"ws:{trip_id}:{exp}".encode("utf-8")
+    sig = hmac.new(get_settings().jwt_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def verify_ws_tracking_token(token: str | None, trip_id: int) -> bool:
+    """Verify a scoped HMAC tracking token for trip_id."""
+    if not token or "." not in token:
+        return False
+    exp_str, sig = token.split(".", 1)
+    try:
+        exp = int(exp_str)
+    except ValueError:
+        return False
+    if exp < int(time.time()):
+        return False
+    msg = f"ws:{trip_id}:{exp}".encode("utf-8")
+    expected = hmac.new(get_settings().jwt_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig.strip(), expected)
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[..., User]:

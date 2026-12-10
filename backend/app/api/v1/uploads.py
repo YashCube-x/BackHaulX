@@ -3,7 +3,8 @@
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel
 
-from app.core.security import get_current_user
+from app.core.security import require_roles
+from app.db.base import UserRole
 from app.models.user import User
 from app.services.uploads import UploadPurpose, store_uploaded_file
 
@@ -20,7 +21,7 @@ class UploadResponse(BaseModel):
 async def upload_file(
     purpose: UploadPurpose = Form(...),
     file: UploadFile = File(...),
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_roles(UserRole.DRIVER, UserRole.ADMIN)),
 ) -> UploadResponse:
     """Upload a KYC document or e-PoD photo (max 5 MB, JPEG/PNG/PDF)."""
     url = await store_uploaded_file(file, purpose)

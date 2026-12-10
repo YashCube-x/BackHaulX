@@ -1,13 +1,17 @@
-"""Logistics ORM models: ReturnTrip, Consignment, TripAssignment, PodRecord, EscrowLedger, HubScan."""
+"""Logistics ORM models: ReturnTrip, Consignment, TripAssignment, PodRecord, EscrowLedger, HubScan, DisputeClaim, DriverRating, AuditLog."""
 
 from datetime import datetime, timezone
+import secrets
 
 from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import (
     Base,
+    CargoCategory,
     ConsignmentStatus,
+    DisputeReason,
+    DisputeStatus,
     EscrowEventType,
     SettlementStatus,
     TripStatus,
@@ -17,6 +21,15 @@ from app.db.types import geo_column
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+_TRACKING_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+
+def generate_tracking_code() -> str:
+    """Generate an opaque, non-enumerable consignment tracking code (e.g. BHX-7K9P2M4X)."""
+    suffix = "".join(secrets.choice(_TRACKING_ALPHABET) for _ in range(8))
+    return f"BHX-{suffix}"
 
 
 class ReturnTrip(Base):
@@ -35,6 +48,7 @@ class ReturnTrip(Base):
     dest_lat: Mapped[float] = mapped_column(Float, nullable=False)
     dest_lon: Mapped[float] = mapped_column(Float, nullable=False)
     vehicle_capacity_kg: Mapped[int] = mapped_column(Integer, nullable=False)
+    vehicle_capacity_cbm: Mapped[float] = mapped_column(Float, default=36.0, nullable=False)
     deadline_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     buffer_meters: Mapped[int] = mapped_column(Integer, default=15000, nullable=False)
     status: Mapped[TripStatus] = mapped_column(
@@ -50,6 +64,7 @@ class ReturnTrip(Base):
     baseline_distance_km: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     baseline_duration_min: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     gross_billing_inr: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    detour_km: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     detour_cost_inr: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     net_profit_inr: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     advance_60_pct_inr: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
@@ -76,16 +91,32 @@ class ReturnTrip(Base):
 
 
 class Consignment(Base):
-    """Shipper/customer LTL consignment with OTPs and PostGIS coordinates."""
+    """Shipper/customer LTL consignment with OTPs, volumetric dimensions, and PostGIS coords."""
 
     __tablename__ = "consignments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tracking_code: Mapped[str] = mapped_column(
+        String(20),
+        unique=True,
+        nullable=False,
+        index=True,
+        default=generate_tracking_code,
+    )
     shipper_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     weight_kg: Mapped[int] = mapped_column(Integer, nullable=False)
+    length_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    width_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    height_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    volume_cbm: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    cargo_category: Mapped[CargoCategory] = mapped_column(
+        Enum(CargoCategory, name="cargo_category_enum", native_enum=False),
+        default=CargoCategory.GENERAL,
+        nullable=False,
+    )
     pickup_name: Mapped[str] = mapped_column(String(200), nullable=False)
     pickup_lat: Mapped[float] = mapped_column(Float, nullable=False)
     pickup_lon: Mapped[float] = mapped_column(Float, nullable=False)
@@ -111,6 +142,7 @@ class Consignment(Base):
     pickup_otp: Mapped[str] = mapped_column(String(8), nullable=False)
     delivery_otp: Mapped[str] = mapped_column(String(8), nullable=False)
     otp_failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    geofence_override_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
     assigned_trip_id: Mapped[int | None] = mapped_column(
         ForeignKey("return_trips.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -242,4 +274,88 @@ class HubScan(Base):
     notes: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+class DisputeClaim(Base):
+    """Shipper/customer dispute or damage claim holding escrow settlement."""
+
+    __tablename__ = "dispute_claims"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    consignment_id: Mapped[int] = mapped_column(
+        ForeignKey("consignments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    trip_id: Mapped[int | None] = mapped_column(
+        ForeignKey("return_trips.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    raised_by_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    reason: Mapped[DisputeReason] = mapped_column(
+        Enum(DisputeReason, name="dispute_reason_enum", native_enum=False),
+        nullable=False,
+    )
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    status: Mapped[DisputeStatus] = mapped_column(
+        Enum(DisputeStatus, name="dispute_status_enum", native_enum=False),
+        default=DisputeStatus.OPEN,
+        nullable=False,
+        index=True,
+    )
+    resolution_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolved_by_admin_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DriverRating(Base):
+    """Post-delivery shipper rating updating DriverProfile.reliability_score."""
+
+    __tablename__ = "driver_ratings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    consignment_id: Mapped[int] = mapped_column(
+        ForeignKey("consignments.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    trip_id: Mapped[int | None] = mapped_column(
+        ForeignKey("return_trips.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    driver_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    rater_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    comment: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+class AuditLog(Base):
+    """Append-only immutable audit trail for admin overrides, KYC, and dispute actions."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    actor_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    target_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    details_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False, index=True
     )

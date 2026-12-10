@@ -120,12 +120,18 @@ function LoginForm() {
           </motion.button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-500">
-          New here?{" "}
-          <Link href={`/register?as=${portal.toLowerCase()}`} className="font-bold text-[#111111] underline decoration-[#F5C400] decoration-2 underline-offset-4">
-            Create account
-          </Link>
-        </p>
+        {staff ? (
+          <p className="mt-6 text-center text-sm text-slate-500">
+            Staff accounts are created by an administrator.
+          </p>
+        ) : (
+          <p className="mt-6 text-center text-sm text-slate-500">
+            New here?{" "}
+            <Link href={`/register?as=${portal.toLowerCase()}`} className="font-bold text-[#111111] underline decoration-[#F5C400] decoration-2 underline-offset-4">
+              Create account
+            </Link>
+          </p>
+        )}
       </motion.div>
       {!staff && (
         <p className="mt-4 text-center text-xs text-slate-400">

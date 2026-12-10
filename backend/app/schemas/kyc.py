@@ -13,6 +13,7 @@ class DriverKycRequest(BaseModel):
     license_no: str = Field(..., min_length=5, max_length=64)
     vehicle_reg: str = Field(..., min_length=5, max_length=32)
     capacity_kg: int = Field(..., gt=0, le=100000)
+    capacity_cbm: float = Field(default=36.0, gt=0, le=200.0)
     doc_url: str = Field(..., min_length=1, max_length=512)
 
 
