@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Module 4: Expose Signed `pod_photo_url` on `GET /api/v1/consignments/my`
+- What Changed: `backend/app/schemas/consignment.py` (`ConsignmentSummary.pod_photo_url`), `backend/app/api/v1/consignments.py` (`selectinload(Consignment.pod_record)` + `sign_upload_url` in `_to_summary`), `backend/tests/test_m4_lifecycle_otp_pod.py`.
+- Contract Impact: Implements additive `pod_photo_url?` on `GET /api/v1/consignments/my` proposed in contract PR #101.
+- Action needed: Suyash: render `pod_photo_url` (and/or `/invoice/[id]` link) on delivered consignment cards in `/shipper` (see filed GitHub issue).
+
 ### [2026-12-10] — Docs: defer Expo `mobile/` to Phase 2; Driver PWA is the V1 client (refs #55)
 - What Changed: PRD.md (tech table, driver persona, fallback note), MODULES.md (Module 8 title, status, testing); all three logs
 - Contract Impact: None
