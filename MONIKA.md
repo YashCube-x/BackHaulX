@@ -21,11 +21,11 @@
 ## Change Log (Newest First)
 
 ### [2026-12-10] — QA Run: Phase 1 public site, #37 retest, API & Admin pages
-- What Changed: `MONIKA.md` — 12 bugs filed: #65, #66, #67, #68, #69, #72, #73, #74, #75, #76 (owner:suryansh), #70, #71 (owner:suyash). Retest of #37 failed on `main` (`GET /api/v1/consignments/BHX-XXXXXXXX/track` returns 422; PR #34 still open). Authenticated Phase 1 & Phase 2 flows were blocked at login (`500 gaierror` on Neon DB DNS refusal); `/hub` and `/invoice` pages are not built yet.
+- What Changed: `MONIKA.md` — 16 bugs filed: #65, #66, #67, #68, #69, #72, #73, #74, #75, #76 (owner:suryansh), #70, #71, #78, #79, #80, #81 (owner:suyash). Retest of #37 failed on `main` (`GET /api/v1/consignments/BHX-XXXXXXXX/track` returns 422; PR #34 still open). Authenticated Phase 1 & Phase 2 flows were blocked at login (`500 gaierror` on Neon DB DNS refusal); `/hub` and `/invoice` pages are not built yet.
 - Contract Impact: None
 - Action needed:
   - Suryansh: merge PR #34 (`/track/BHX-*`, `/auth/me`, `/uploads` auth) for #65 and #68; add CORS headers on 500 responses (#66), fix unmatched-route 404 error envelope (#67), address Windows `localhost` >2s IPv6 fallback (#69), and fix `/admin/*` issues (#72, #73, #74, #75, #76).
-  - Suyash: fix `QuoteCalculator` mobile 375px overflow/icon squish (#70) and nested `<main>` on `/track/[id]` (#71).
+  - Suyash: fix `QuoteCalculator` mobile 375px overflow/icon squish (#70), nested `<main>` on `/track/[id]` (#71), `/login?as=staff` register link (#78), Navbar mobile/auth-page regressions (#79), `ShipperPortalClient` labels/copy feedback (#80), and landing `networkidle` / `THREE.Clock` warning (#81).
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads` (by Suryansh)
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`).
