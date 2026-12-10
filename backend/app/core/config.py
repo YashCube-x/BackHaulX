@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     require_redis_in_production: bool = True
     bot_webhook_secret: str = _DEV_BOT_SECRET
     payment_webhook_secret: str = _DEV_PAYMENT_SECRET
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_account_number: str = ""
+    razorpay_webhook_secret: str = ""
+    razorpay_mode: str = "sandbox"
+    razorpay_live_enabled: bool = False
     cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:3000",
         "http://localhost:3100",

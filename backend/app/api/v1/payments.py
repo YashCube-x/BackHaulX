@@ -19,6 +19,11 @@ from app.db.session import get_db
 from app.models.logistics import Consignment, EscrowLedgerEntry, PodRecord, ReturnTrip
 from app.models.user import User
 from app.services.escrow import record_escrow_event
+from app.services.razorpay_client import (
+    create_razorpay_order,
+    dispatch_razorpayx_payout,
+    verify_razorpay_checkout_signature,
+)
 from app.services.uploads import sign_upload_url
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
@@ -88,7 +93,7 @@ async def payment_webhook(
             raise AppError(401, "STALE_WEBHOOK_TIMESTAMP", "Webhook timestamp is outside the 5-minute replay window.")
 
     expected_sig = hmac.new(
-        settings.payment_webhook_secret.encode("utf-8"),
+        (settings.razorpay_webhook_secret or settings.payment_webhook_secret).encode("utf-8"),
         raw_body,
         hashlib.sha256,
     ).hexdigest()
@@ -213,4 +218,145 @@ async def get_consignment_invoice(
         "pod_photo_url": sign_upload_url(pod.pod_photo_url) if pod else None,
         "delivered_at": pod.delivered_at.isoformat() if (pod and pod.delivered_at) else None,
         "issued_at": consignment.created_at.isoformat(),
+    }
+
+
+class CheckoutOrderRequest(BaseModel):
+    consignment_id: int
+
+
+class CheckoutVerifyRequest(BaseModel):
+    consignment_id: int
+    razorpay_order_id: str = Field(..., min_length=4, max_length=128)
+    razorpay_payment_id: str = Field(..., min_length=4, max_length=128)
+    razorpay_signature: str = Field(..., min_length=16, max_length=256)
+
+
+class PayoutRetryRequest(BaseModel):
+    event_type: EscrowEventType
+    simulate_failure: bool = False
+
+
+@router.post("/checkout/order")
+async def create_checkout_order(
+    body: CheckoutOrderRequest,
+    current_user: User = Depends(require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Create a sandbox Razorpay checkout order for a consignment."""
+    res = await db.execute(select(Consignment).where(Consignment.id == body.consignment_id))
+    consignment = res.scalar_one_or_none()
+    if consignment is None:
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
+    if current_user.role != UserRole.ADMIN and consignment.shipper_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You can only create checkout orders for your own consignments.")
+    return await create_razorpay_order(
+        consignment_id=consignment.id,
+        amount_inr=consignment.offered_rate,
+    )
+
+
+@router.post("/checkout/verify")
+async def verify_checkout_payment(
+    body: CheckoutVerifyRequest,
+    current_user: User = Depends(require_roles(UserRole.SELLER, UserRole.CUSTOMER, UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Verify Razorpay checkout HMAC signature and record idempotent escrow lock."""
+    res = await db.execute(select(Consignment).where(Consignment.id == body.consignment_id))
+    consignment = res.scalar_one_or_none()
+    if consignment is None:
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
+    if current_user.role != UserRole.ADMIN and consignment.shipper_id != current_user.id:
+        raise AppError(403, "FORBIDDEN", "You cannot verify payments for another shipper.")
+
+    if not verify_razorpay_checkout_signature(
+        order_id=body.razorpay_order_id,
+        payment_id=body.razorpay_payment_id,
+        signature=body.razorpay_signature,
+    ):
+        raise AppError(401, "INVALID_PAYMENT_SIGNATURE", "Invalid Razorpay checkout signature.")
+
+    entry, _ = await record_escrow_event(
+        db,
+        event_type=EscrowEventType.SHIPPER_ESCROW_LOCK,
+        amount_inr=consignment.offered_rate,
+        consignment_id=consignment.id,
+        user_id=consignment.shipper_id,
+        idempotency_key=f"razorpay-order:{body.razorpay_order_id}",
+        gateway_ref=body.razorpay_payment_id,
+        metadata={"order_id": body.razorpay_order_id},
+    )
+    await db.commit()
+    return {
+        "verified": True,
+        "ledger_id": entry.id,
+        "settlement_status": consignment.settlement_status.value,
+    }
+
+
+@router.post("/payouts/{consignment_id}/retry")
+async def retry_driver_payout(
+    consignment_id: int,
+    body: PayoutRetryRequest,
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Admin endpoint to retry sandbox RazorpayX driver payouts idempotently."""
+    if body.event_type not in (EscrowEventType.DRIVER_ADVANCE_60, EscrowEventType.DRIVER_SETTLEMENT_40):
+        raise AppError(
+            422,
+            "INVALID_PAYOUT_EVENT",
+            "Payout retry requires DRIVER_ADVANCE_60 or DRIVER_SETTLEMENT_40.",
+        )
+    res = await db.execute(select(Consignment).where(Consignment.id == consignment_id))
+    consignment = res.scalar_one_or_none()
+    if consignment is None:
+        raise AppError(404, "CONSIGNMENT_NOT_FOUND", "Consignment not found.")
+
+    ratio = 0.60 if body.event_type == EscrowEventType.DRIVER_ADVANCE_60 else 0.40
+    amount_inr = round(consignment.offered_rate * ratio, 2)
+    idem_key = f"payout:{consignment.id}:{body.event_type.value}"
+
+    result = await dispatch_razorpayx_payout(
+        consignment_id=consignment.id,
+        amount_inr=amount_inr,
+        idempotency_key=idem_key,
+        simulate_failure=body.simulate_failure,
+    )
+    if result["status"] != "processed":
+        await record_escrow_event(
+            db,
+            event_type=body.event_type,
+            amount_inr=amount_inr,
+            consignment_id=consignment.id,
+            trip_id=consignment.assigned_trip_id,
+            idempotency_key=f"{idem_key}:failed:{result['attempts']}",
+            status="FAILED",
+            metadata={"error": result.get("error"), "attempts": result["attempts"]},
+        )
+        await db.commit()
+        raise AppError(502, "PAYOUT_GATEWAY_FAILED", str(result.get("error", "Payout failed.")))
+
+    entry, _ = await record_escrow_event(
+        db,
+        event_type=body.event_type,
+        amount_inr=amount_inr,
+        consignment_id=consignment.id,
+        trip_id=consignment.assigned_trip_id,
+        idempotency_key=idem_key,
+        gateway_ref=result["payout_id"],
+        status="COMPLETED",
+        metadata={"attempts": result["attempts"]},
+    )
+    if body.event_type == EscrowEventType.DRIVER_ADVANCE_60:
+        consignment.settlement_status = SettlementStatus.ADVANCE_PAID
+    else:
+        consignment.settlement_status = SettlementStatus.SETTLED
+    await db.commit()
+    return {
+        "status": "processed",
+        "payout_id": result["payout_id"],
+        "attempts": result["attempts"],
+        "ledger_id": entry.id,
     }
