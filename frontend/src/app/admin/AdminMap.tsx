@@ -36,6 +36,9 @@ export interface AdminConsignmentItem {
   dropoff_lat: number;
   dropoff_lon: number;
   otp_failed_attempts: number;
+  volume_cbm?: number;
+  cargo_category?: string;
+  settlement_status?: string;
   /** Optional: shown when the API provides it. */
   shipper_name?: string | null;
 }

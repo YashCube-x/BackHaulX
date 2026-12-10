@@ -7,7 +7,7 @@
 
 ## Current Status
 - **Active Phase:** Module 4 `EXPIRED` consignment lifecycle & expiration sweep on `suryansh/m4-expired-lifecycle` (Refs #58)
-- **Next Up:** Peer review & merge after contract enum PR if needed; wire scheduled sweep into Celery worker (`SURYANSH-01`).
+- **Next Up:** Merge into `main` after contract PR #89; wire scheduled sweep into Celery worker (`SURYANSH-01`).
 
 ---
 
@@ -15,8 +15,48 @@
 
 ### [2026-12-10] — Module 4: `EXPIRED` Consignment Lifecycle & Sweep (Refs #58)
 - What Changed: `backend/app/db/base.py` (`ConsignmentStatus.EXPIRED`), `backend/app/services/state_machine.py` (allow `CREATED`/`CORRIDOR_MATCHED` -> `EXPIRED`, terminal `EXPIRED`), `backend/app/services/expiration.py` (`expire_stale_consignments` with idempotent `REFUND` ledger entries), `backend/app/services/geo.py` (exclude `window_end <= now`), `backend/app/api/v1/{admin,hub}.py` (`POST /api/v1/admin/consignments/expire-stale`, guard reassign/hub scan on `EXPIRED`), `backend/tests/test_expired_lifecycle.py`.
-- Contract Impact: Adds `EXPIRED` enum value to `ConsignmentStatus` (already documented in `PRD.md` §5; update `API_CONTRACTS.md` enum list in contract PR).
-- Action needed: Suyash: display `EXPIRED` badge cleanly in `/shipper` if present (falls back gracefully). Monika: cover expired-load handling in E2E after merge.
+- Contract Impact: Implements `EXPIRED` and `POST /api/v1/admin/consignments/expire-stale` added in `API_CONTRACTS.md` (PR #89).
+- Action needed: Suyash: display `EXPIRED` badge cleanly in `/shipper` (already pre-wired in PR #86). Monika: cover expired-load handling in E2E after merge.
+
+### [2026-12-10] — Contract PR Update: EXPIRED Consignment Lifecycle & Expiration Sweep (Refs #58)
+- What Changed: `API_CONTRACTS.md` (added `EXPIRED` to `ConsignmentStatus` and `POST /api/v1/admin/consignments/expire-stale`); updated `SURYANSH.md`, `SUYASH.md`, `MONIKA.md`.
+- Contract Impact: Additive status enum (`EXPIRED`) and admin endpoint (`POST /api/v1/admin/consignments/expire-stale`).
+- Action needed: Merge this contract PR first, then PR #62 (`suryansh/m4-expired-lifecycle`) and PR #63 (`suryansh/m4-s3-r2-uploads`). Suyash already pre-wired `EXPIRED` in `StatusBadge.tsx` (PR #86).
+
+### [2026-12-10] — V2 Features: 3D Volume/Cargo Matching, OSRM Table & Curfews, Disputes/Ratings/Audit & Cookie/Geofence Security
+- What Changed: `backend/app/db/base.py`, `backend/app/models/{user,logistics,__init__}.py`, `backend/alembic/versions/0005_v2_features.py` (filename `0005_v2_volumetric_disputes_audit.py`), `backend/app/schemas/{consignment,trip,kyc}.py`, `backend/app/services/{geo,optimizer,audit}.py`, `backend/app/api/v1/{auth,admin,consignments,disputes,drivers,trips,router}.py`, `backend/app/core/{config,security}.py`, `backend/app/main.py`, `backend/tests/test_v2_features.py`, `frontend/src/app/admin/{AdminMap,AdminSidebar,DriverKycPanel,adminApi,page,disputes/page}.tsx` (`36 passed` in `pytest`, `eslint` 0 errors/warnings, `next build` 20 routes clean, `alembic upgrade head` -> `0005_v2_features`).
+- Contract Impact: Additive fields/endpoints — `length_cm`/`width_cm`/`height_cm`/`volume_cbm`/`cargo_category` on consignments, `capacity_cbm`/`reliability_score` on drivers, `POST /api/v1/disputes`, `GET /api/v1/disputes/my`, `POST /api/v1/consignments/{id}/rate`, `GET/PATCH /api/v1/admin/disputes`, `GET /api/v1/admin/audit-logs`, `POST /api/v1/admin/consignments/{id}/geofence-override`, optional `override_code` on `/pickup-verify` & `/deliver-verify`, and opt-in `X-Auth-Mode: cookie` (`HttpOnly` + `X-CSRF-Token`). Requires contract PR before Suyash's client PRs merge.
+- Action needed: Suyash: see filed `owner:suyash` GitHub issues for (1) Shipper volumetric/cargo-category booking + curfew notice + Driver `capacity_cbm`/3D sync, (2) Shipper disputes & driver rating UI (`/shipper`), and (3) `HttpOnly` cookie/CSRF + `uploadFile` 401 refresh + geofence `override_code` prompt in `frontend/src/lib/api.ts` & Driver PWA. Monika: include `/admin/disputes` and dispute/rating flows in E2E after merge.
+
+### [2026-12-10] — Contract PR Update: V2 Volumetric/Cargo, Curfews, Disputes/Ratings & Cookie/Geofence Security
+- What Changed: `API_CONTRACTS.md` (added `CargoCategory`, `DisputeReason`, `DisputeStatus`, `SettlementStatus.ON_HOLD`, `length_cm`/`width_cm`/`height_cm`/`volume_cbm`/`cargo_category` on consignments, `capacity_cbm`/`reliability_score` on drivers, `vehicle_capacity_cbm`/`allowed_cargo_categories`/`enforce_curfew_windows` on `/trips/match`, `POST /api/v1/disputes`, `GET /api/v1/disputes/my`, `POST /api/v1/consignments/{id}/rate`, `/admin/disputes`, `/admin/audit-logs`, `/admin/consignments/{id}/geofence-override`, optional `override_code` on pickup/deliver verify, and `X-Auth-Mode: cookie` + `X-CSRF-Token`); updated all 3 logs.
+- Contract Impact: Additive & backward-compatible (`tracking_code` + `ws_token` + V2 endpoints).
+- Action needed: Merge this contract PR first, then PR #34 (`suryansh/fix-long-corridor-matching`), then `suryansh/v2-optimizer-disputes-security`. Monika: re-test #32 and #42–#44 after backend merges.
+
+### [2026-12-10] — Modules 3, 7, 10: Async Solver Offload, `<200ms` Cap, Control Tower `shipper_name` & `/admin` Auth Refresh
+- What Changed: `backend/app/api/v1/trips.py` (`asyncio.to_thread` for `solve_pdptw_bundle`), `backend/app/services/optimizer.py` (80ms solver / 30ms LNS time limits), `backend/app/services/realtime.py` (30s Redis reconnect cooldown instead of permanent lockout), `backend/app/api/v1/admin.py` (`shipper_name` on `/admin/control-tower` consignments), `backend/tests/test_m10_m11_m12.py`, `frontend/src/app/admin/{adminApi.ts,page.tsx,driver-kyc/page.tsx,trips/page.tsx,staff/page.tsx,StaffPanel.tsx}` (unified `adminFetch` with single-flight 401 token refresh, `api.logout()` revocation, and silent 10s background polling on `/admin`). Verified `pytest -v` (`32 passed`), `npm run lint` (`0` errors), and `npm run build`.
+- Contract Impact: None (`shipper_name` is additive/optional in `/admin/control-tower` already expected by `AdminMap.tsx`).
+- Action needed: Suyash: (1) add 401 refresh retry to `uploadFile` in `frontend/src/lib/api.ts`; (2) sync `mobile/src/api/client.ts` (`useMockFallback = false`, `/auth/refresh`, `/auth/logout`, `tracking_code`) if Expo app remains in scope. Monika: add `infra/docker-compose.yml`, `.github/workflows/ci.yml` (`pytest`, `eslint`, `next build`), `e2e/` Playwright smoke suite, and Module 11/12 UIs (`/invoice`, `/hub`).
+
+### [2026-12-10] — Modules 2 & 7: Non-Enumerable `tracking_code` (`BHX-XXXXXXXX`) & Scoped `ws_token`
+- What Changed: `backend/app/models/logistics.py`, `backend/alembic/versions/0004_m2_consignment_tracking_code.py`, `backend/app/core/security.py`, `backend/app/schemas/consignment.py`, `backend/app/api/v1/{consignments,trips,admin,payments,ws}.py`, `backend/tests/{test_m4_lifecycle_otp_pod,test_m7_realtime_ws}.py` (`32 passed` in `pytest`, `alembic upgrade head` -> `0004_m2_tracking_code`).
+- Contract Impact: Adds `tracking_code` to consignment responses, `ws_token` to `GET /api/v1/consignments/{id}/track`, rejects unauthenticated numeric `{id}` on `/track` with `404 CONSIGNMENT_NOT_FOUND` (blocking ID enumeration while authenticated participants/admin retain numeric access during transition), and validates optional `?ws_token=` on `/ws/track/{trip_id}`. Proposed in `suryansh/contract-auth-session` (merge contract PR first).
+- Action needed: Suyash: see GitHub issue filed for updating `TrackWidget.tsx`, `ShipperPortalClient.tsx`, `track/[id]/page.tsx`, `useLiveTrack.ts`, `driver/trip/PageClient.tsx`, and `lib/api.ts` to use `tracking_code` + `ws_token`. Monika: run `cd backend && alembic upgrade head && pytest -q` (new migration `0004_m2_tracking_code`).
+
+### [2026-12-10] — Contract PR Update: Non-Enumerable `tracking_code` & `ws_token`
+- What Changed: `API_CONTRACTS.md` (added `tracking_code` (`BHX-XXXXXXXX`) to consignment creation/list/tracking responses, restricted public `GET /api/v1/consignments/{id}/track` to `tracking_code` so unauthenticated numeric `{id}` returns `404`, and added `ws_token` for `/ws/track/{trip_id}?ws_token=...`); updated all 3 logs.
+- Contract Impact: Additive fields (`tracking_code`, `ws_token`); public unauthenticated numeric tracking IDs return `404` while authenticated participants retain numeric access during UI transition.
+- Action needed: Suyash: update `/track` links, `TrackWidget`, `useLiveTrack`, and `/shipper` UI to pass `tracking_code` and `ws_token`. Monika: verify non-enumerable `tracking_code` flow in E2E.
+
+### [2026-12-10] — Module 3: Tier A Pricing (LCV/ICV/HCV Benchmarks, Tapered Slabs, Profit-Aware OR-Tools)
+- What Changed: `backend/app/services/pricing.py`, `backend/app/services/optimizer.py`, `backend/app/api/v1/consignments.py`, `backend/app/api/v1/trips.py`, `backend/tests/test_m3_ortools_locking.py` (`32 passed` in `pytest`).
+- Contract Impact: None (`QuoteResponse` and `TripEconomics` schemas unchanged).
+- Action needed: None
+
+### [2026-12-10] — Modules 1–4, 7, 10–12: Corridor/direction matching, `/admin` auto-sync & backend hardening
+- What Changed: `backend/app/services/{geo,optimizer,realtime,uploads,trip_sync}.py`, `backend/app/api/v1/{auth,admin,consignments,trips,payments,uploads,bot,ws}.py`, `backend/app/core/{config,security}.py`, `backend/app/models/logistics.py`, `backend/app/schemas/auth.py`, `backend/app/main.py`, `backend/app/seed.py`, `backend/alembic/versions/0003_m3_trip_detour_km.py`, `backend/tests/*`, `frontend/src/app/admin/page.tsx` (`31 passed` in `pytest`, `eslint` + `next build` clean).
+- Contract Impact: Additive auth endpoints (`GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`) and signed/auth protection on `GET /uploads/{prefix}/{filename}` proposed in `suryansh/contract-auth-session` (merge contract PR first).
+- Action needed: Suyash: `frontend/src/app/admin/page.tsx` no longer imports `isMockMode` or `DEMO_*`, so you can delete the temporary `isMockMode()` shim in `frontend/src/lib/api.ts`. Monika: run `cd backend && alembic upgrade head && pytest -q` (new migration `0003_m3_trip_detour_km`).
 
 ### [2026-12-10] — Contract PR: `/auth/me`, `/auth/refresh`, `/auth/logout` & protected `/uploads`
 - What Changed: `API_CONTRACTS.md` (added `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and documented Bearer/signed-URL protection on `GET /uploads/{prefix}/{filename}`); updated all 3 logs.

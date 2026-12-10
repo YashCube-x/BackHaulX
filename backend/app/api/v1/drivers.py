@@ -31,6 +31,7 @@ async def submit_driver_kyc(
     profile.license_no = body.license_no.strip().upper()
     profile.vehicle_reg = body.vehicle_reg.strip().upper()
     profile.capacity_kg = body.capacity_kg
+    profile.capacity_cbm = body.capacity_cbm
     profile.doc_url = body.doc_url.strip()
     profile.kyc_status = KycStatus.PENDING
 

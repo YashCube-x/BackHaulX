@@ -1,6 +1,7 @@
 """Driver trip matching, atomic bundle acceptance, decline, and live GPS routes (Modules 2, 3, 7)."""
 
 from datetime import datetime, timezone
+import asyncio
 import json
 from urllib.parse import urlencode
 
@@ -36,15 +37,19 @@ from app.schemas.trip import (
 )
 from app.services.escrow import record_escrow_event
 from app.services.geo import (
-    HIGHWAY_AVG_KMH,
-    ROAD_CIRCUITY_FACTOR,
     fetch_osrm_route,
-    haversine_km,
+    fetch_osrm_table,
     prune_corridor_consignments,
 )
-from app.services.optimizer import solve_pdptw_bundle
+from app.services.optimizer import (
+    MAX_SOLVER_CANDIDATES,
+    are_cargo_categories_compatible,
+    build_solver_coords,
+    solve_pdptw_bundle,
+)
 from app.services.pricing import compute_detour_cost_inr
 from app.services.realtime import realtime_hub
+from app.services.trip_sync import record_trip_location
 
 router = APIRouter(prefix="/trips", tags=["Trips"])
 
@@ -52,6 +57,7 @@ router = APIRouter(prefix="/trips", tags=["Trips"])
 def _to_driver_consignment(item: Consignment) -> DriverConsignmentItem:
     return DriverConsignmentItem(
         id=item.id,
+        tracking_code=item.tracking_code,
         title=item.title,
         status=item.status,
         weight_kg=item.weight_kg,
@@ -63,6 +69,11 @@ def _to_driver_consignment(item: Consignment) -> DriverConsignmentItem:
         dropoff_name=item.dropoff_name,
         dropoff_lat=item.dropoff_lat,
         dropoff_lon=item.dropoff_lon,
+        volume_cbm=item.volume_cbm,
+        cargo_category=item.cargo_category,
+        length_cm=item.length_cm,
+        width_cm=item.width_cm,
+        height_cm=item.height_cm,
     )
 
 
@@ -93,6 +104,37 @@ async def match_return_trip(
     db: AsyncSession = Depends(get_db),
 ) -> TripMatchResponse:
     """Broadcast empty return trip, prune 15km PostGIS corridor, and run OR-Tools PDPTW."""
+    active_res = await db.execute(
+        select(ReturnTrip.id)
+        .where(
+            ReturnTrip.driver_id == current_user.id,
+            ReturnTrip.status.in_([TripStatus.ASSIGNED, TripStatus.IN_PROGRESS]),
+        )
+        .limit(1)
+    )
+    if active_res.scalar_one_or_none() is not None:
+        raise AppError(
+            409,
+            "DRIVER_HAS_ACTIVE_TRIP",
+            "Complete your active trip before matching new loads.",
+        )
+
+    profile_cap = (
+        current_user.driver_profile.capacity_kg
+        if current_user.driver_profile and current_user.driver_profile.capacity_kg
+        else body.vehicle_capacity_kg
+    )
+    effective_capacity = min(body.vehicle_capacity_kg, profile_cap)
+    profile_cap_cbm = (
+        current_user.driver_profile.capacity_cbm
+        if current_user.driver_profile and current_user.driver_profile.capacity_cbm
+        else 36.0
+    )
+    effective_capacity_cbm = min(
+        body.vehicle_capacity_cbm or profile_cap_cbm,
+        profile_cap_cbm,
+    )
+
     route = await fetch_osrm_route(
         [(body.origin_lat, body.origin_lon), (body.dest_lat, body.dest_lon)]
     )
@@ -100,25 +142,49 @@ async def match_return_trip(
         db,
         route_points=route.points,
         buffer_meters=body.buffer_meters,
-        vehicle_capacity_kg=body.vehicle_capacity_kg,
+        vehicle_capacity_kg=effective_capacity,
+        vehicle_capacity_cbm=effective_capacity_cbm,
     )
 
-    bundle = solve_pdptw_bundle(
+    solver_pool = candidates[:MAX_SOLVER_CANDIDATES]
+    osrm_table = None
+    if solver_pool:
+        solver_coords = build_solver_coords(
+            origin_lat=body.origin_lat,
+            origin_lon=body.origin_lon,
+            dest_lat=body.dest_lat,
+            dest_lon=body.dest_lon,
+            candidates=solver_pool,
+        )
+        osrm_table = await fetch_osrm_table(solver_coords)
+
+    bundle = await asyncio.to_thread(
+        solve_pdptw_bundle,
         origin_name=body.origin_name.strip(),
         origin_lat=body.origin_lat,
         origin_lon=body.origin_lon,
         dest_name=body.dest_name.strip(),
         dest_lat=body.dest_lat,
         dest_lon=body.dest_lon,
-        vehicle_capacity_kg=body.vehicle_capacity_kg,
+        vehicle_capacity_kg=effective_capacity,
+        vehicle_capacity_cbm=effective_capacity_cbm,
+        allowed_cargo_categories=body.allowed_cargo_categories,
+        osrm_distance_matrix_m=osrm_table[0] if osrm_table else None,
+        osrm_duration_matrix_min=osrm_table[1] if osrm_table else None,
+        departure_time=datetime.now(timezone.utc),
+        enforce_curfew_windows=body.enforce_curfew_windows,
         deadline_minutes=body.deadline_minutes,
         baseline_distance_km=route.distance_km,
-        candidates=candidates,
+        candidates=solver_pool,
     )
 
-    # Re-fetch multi-stop route geometry when stops were matched so /track has full polyline.
+    # Re-fetch multi-stop route geometry when stops were matched so /track has full polyline
+    # and detour_km/detour_cost reflect real OSRM road distance when available.
     final_polyline = route.polyline
     final_geom_points = route.points
+    detour_km = bundle.detour_km
+    detour_cost = bundle.detour_cost
+    net_profit = bundle.net_profit
     if bundle.selected_consignments:
         stop_coords = [
             (float(step["lat"]), float(step["lon"])) for step in bundle.route_steps
@@ -127,10 +193,12 @@ async def match_return_trip(
             full_route = await fetch_osrm_route(stop_coords)
             final_polyline = full_route.polyline
             final_geom_points = full_route.points
-
-    for item in bundle.selected_consignments:
-        if item.status == ConsignmentStatus.CREATED:
-            item.status = ConsignmentStatus.CORRIDOR_MATCHED
+            if full_route.source == "osrm" and route.source == "osrm":
+                detour_km = round(max(0.0, full_route.distance_km - route.distance_km), 2)
+                detour_cost = compute_detour_cost_inr(
+                    detour_km, len(bundle.selected_consignments) * 2
+                )
+                net_profit = round(bundle.gross_billing - detour_cost, 2)
 
     matched_ids = [c.id for c in bundle.selected_consignments]
     trip = ReturnTrip(
@@ -141,7 +209,8 @@ async def match_return_trip(
         dest_name=body.dest_name.strip(),
         dest_lat=body.dest_lat,
         dest_lon=body.dest_lon,
-        vehicle_capacity_kg=body.vehicle_capacity_kg,
+        vehicle_capacity_kg=effective_capacity,
+        vehicle_capacity_cbm=effective_capacity_cbm,
         deadline_minutes=body.deadline_minutes,
         buffer_meters=body.buffer_meters,
         status=TripStatus.MATCHED,
@@ -150,8 +219,9 @@ async def match_return_trip(
         baseline_distance_km=route.distance_km,
         baseline_duration_min=route.duration_min,
         gross_billing_inr=bundle.gross_billing,
-        detour_cost_inr=bundle.detour_cost,
-        net_profit_inr=bundle.net_profit,
+        detour_km=detour_km,
+        detour_cost_inr=detour_cost,
+        net_profit_inr=net_profit,
         advance_60_pct_inr=bundle.advance_60_pct,
         route_steps_json=json.dumps(bundle.route_steps),
         matched_consignment_ids_json=json.dumps(matched_ids),
@@ -172,8 +242,8 @@ async def match_return_trip(
         route_steps=bundle.route_steps,
         economics=TripEconomics(
             gross_billing=bundle.gross_billing,
-            detour_cost=bundle.detour_cost,
-            net_profit=bundle.net_profit,
+            detour_cost=detour_cost,
+            net_profit=net_profit,
             advance_60_pct=bundle.advance_60_pct,
         ),
     )
@@ -336,29 +406,64 @@ async def accept_trip(
             "Selected consignments exceed vehicle capacity.",
             {"total_weight_kg": total_weight, "capacity_kg": trip.vehicle_capacity_kg},
         )
+    total_volume = round(sum(c.volume_cbm for c in consignments), 3)
+    if total_volume > trip.vehicle_capacity_cbm:
+        raise AppError(
+            400,
+            "VOLUME_CAPACITY_EXCEEDED",
+            "Selected consignments exceed vehicle volumetric capacity (m3).",
+            {"total_volume_cbm": total_volume, "capacity_cbm": trip.vehicle_capacity_cbm},
+        )
+    for i in range(len(consignments)):
+        for j in range(i + 1, len(consignments)):
+            if not are_cargo_categories_compatible(
+                consignments[i].cargo_category, consignments[j].cargo_category
+            ):
+                raise AppError(
+                    400,
+                    "INCOMPATIBLE_CARGO",
+                    "Selected consignments contain incompatible cargo categories.",
+                    {
+                        "categories": [
+                            consignments[i].cargo_category.value,
+                            consignments[j].cargo_category.value,
+                        ]
+                    },
+                )
 
     steps: list[dict[str, object]] = json.loads(trip.route_steps_json or "[]")
-    filtered_steps = [
-        s
-        for s in steps
-        if s.get("type") in {"ORIGIN", "DESTINATION"}
-        or s.get("consignment_id") in ordered_ids
-    ]
-
-    gross_billing = round(sum(c.offered_rate for c in consignments), 2)
-    detour_km = round(
-        max(0.0, trip.detour_cost_inr / 15.0)
-        if len(ordered_ids) == len(matched_ids)
-        else max(1.0, len(ordered_ids) * 4.5),
-        2,
-    )
-    detour_cost = (
-        trip.detour_cost_inr
-        if len(ordered_ids) == len(matched_ids)
-        else compute_detour_cost_inr(detour_km, len(ordered_ids) * 2)
-    )
-    net_profit = round(gross_billing - detour_cost, 2)
-    advance_60_pct = round(gross_billing * 0.60, 2)
+    if len(ordered_ids) == len(matched_ids):
+        filtered_steps = steps
+        gross_billing = round(sum(c.offered_rate for c in consignments), 2)
+        detour_km = trip.detour_km
+        detour_cost = trip.detour_cost_inr
+        net_profit = round(gross_billing - detour_cost, 2)
+        advance_60_pct = round(gross_billing * 0.60, 2)
+    else:
+        sub_bundle = solve_pdptw_bundle(
+            origin_name=trip.origin_name,
+            origin_lat=trip.origin_lat,
+            origin_lon=trip.origin_lon,
+            dest_name=trip.dest_name,
+            dest_lat=trip.dest_lat,
+            dest_lon=trip.dest_lon,
+            vehicle_capacity_kg=trip.vehicle_capacity_kg,
+            vehicle_capacity_cbm=trip.vehicle_capacity_cbm,
+            deadline_minutes=trip.deadline_minutes,
+            baseline_distance_km=trip.baseline_distance_km,
+            candidates=consignments,
+        )
+        filtered_steps = sub_bundle.route_steps or [
+            s
+            for s in steps
+            if s.get("type") in {"ORIGIN", "DESTINATION"}
+            or s.get("consignment_id") in ordered_ids
+        ]
+        gross_billing = round(sum(c.offered_rate for c in consignments), 2)
+        detour_km = sub_bundle.detour_km
+        detour_cost = sub_bundle.detour_cost
+        net_profit = round(gross_billing - detour_cost, 2)
+        advance_60_pct = round(gross_billing * 0.60, 2)
 
     try:
         for seq, c in enumerate(consignments, start=1):
@@ -379,6 +484,7 @@ async def accept_trip(
 
         trip.status = TripStatus.ASSIGNED
         trip.gross_billing_inr = gross_billing
+        trip.detour_km = detour_km
         trip.detour_cost_inr = detour_cost
         trip.net_profit_inr = net_profit
         trip.advance_60_pct_inr = advance_60_pct
@@ -463,54 +569,12 @@ async def stream_trip_location(
             f"GPS updates are only accepted for active trips (current: {trip.status.value}).",
         )
 
-    remain_km = haversine_km(body.lat, body.lon, trip.dest_lat, trip.dest_lon) * ROAD_CIRCUITY_FACTOR
-    effective_speed = max(body.speed_kmh, HIGHWAY_AVG_KMH * 0.6)
-    eta_minutes = max(1, int(round((remain_km / effective_speed) * 60.0)))
-
-    ts = await realtime_hub.set_trip_location(
-        trip_id=trip.id,
+    await record_trip_location(
+        db,
+        trip,
         lat=body.lat,
         lon=body.lon,
         speed_kmh=body.speed_kmh,
         heading=body.heading,
-        eta_minutes=eta_minutes,
-    )
-
-    trip.last_lat = body.lat
-    trip.last_lon = body.lon
-    trip.last_speed_kmh = body.speed_kmh
-    trip.last_heading = body.heading
-    trip.last_location_at = datetime.now(timezone.utc)
-    trip.eta_minutes = eta_minutes
-    if trip.status == TripStatus.ASSIGNED:
-        trip.status = TripStatus.IN_PROGRESS
-
-    cons_res = await db.execute(
-        select(Consignment).where(
-            Consignment.assigned_trip_id == trip.id,
-            Consignment.status == ConsignmentStatus.PICKED_UP,
-        )
-    )
-    in_transit_ids: list[int] = []
-    for c in cons_res.scalars().all():
-        c.status = ConsignmentStatus.IN_TRANSIT
-        in_transit_ids.append(c.id)
-
-    await db.commit()
-
-    for cid in in_transit_ids:
-        await realtime_hub.broadcast_status_change(
-            trip_id=trip.id,
-            consignment_id=cid,
-            new_status=ConsignmentStatus.IN_TRANSIT.value,
-        )
-
-    await realtime_hub.broadcast_location_update(
-        trip_id=trip.id,
-        lat=body.lat,
-        lon=body.lon,
-        speed_kmh=body.speed_kmh,
-        eta_minutes=eta_minutes,
-        timestamp=ts,
     )
     return TripLocationResponse(ok=True)

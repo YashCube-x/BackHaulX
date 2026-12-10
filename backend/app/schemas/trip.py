@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.db.base import CargoCategory
 from app.schemas.consignment import DriverConsignmentItem
 
 
@@ -17,6 +18,9 @@ class TripMatchRequest(BaseModel):
     dest_lat: float = Field(..., ge=-90.0, le=90.0)
     dest_lon: float = Field(..., ge=-180.0, le=180.0)
     vehicle_capacity_kg: int = Field(..., gt=0, le=100000)
+    vehicle_capacity_cbm: float | None = Field(default=None, gt=0, le=200.0)
+    allowed_cargo_categories: list[CargoCategory] | None = None
+    enforce_curfew_windows: bool = Field(default=False)
     deadline_minutes: int = Field(..., gt=0, le=4320)
     buffer_meters: int = Field(default=15000, ge=1000, le=50000)
 

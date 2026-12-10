@@ -18,6 +18,7 @@ def _build_engine() -> AsyncEngine:
         settings.database_url,
         echo=False,
         pool_pre_ping=True,
+        pool_recycle=300,
     )
 
 

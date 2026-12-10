@@ -17,7 +17,7 @@ from app.db.base import TripStatus, UserRole
 from app.db.session import get_db
 from app.models.logistics import Consignment, ReturnTrip
 from app.models.user import User
-from app.services.realtime import realtime_hub
+from app.services.trip_sync import record_trip_location
 
 router = APIRouter(prefix="/bot", tags=["Bot Fallback"])
 
@@ -92,24 +92,13 @@ async def handle_bot_webhook(
         if trip is None or trip.status not in {TripStatus.ASSIGNED, TripStatus.IN_PROGRESS}:
             return {"ok": False, "reply": f"Active trip #{trip_id} not found for your account."}
 
-        ts = await realtime_hub.set_trip_location(
-            trip_id=trip.id,
+        await record_trip_location(
+            db,
+            trip,
             lat=lat,
             lon=lon,
             speed_kmh=45.0,
             heading=0.0,
-            eta_minutes=trip.eta_minutes or 60,
-        )
-        trip.last_lat = lat
-        trip.last_lon = lon
-        await db.commit()
-        await realtime_hub.broadcast_location_update(
-            trip_id=trip.id,
-            lat=lat,
-            lon=lon,
-            speed_kmh=45.0,
-            eta_minutes=trip.eta_minutes or 60,
-            timestamp=ts,
         )
         return {"ok": True, "reply": f"Location updated for trip #{trip_id}."}
 

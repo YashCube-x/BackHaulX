@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, Request
@@ -18,6 +19,7 @@ from app.db.session import get_db
 from app.models.logistics import Consignment, EscrowLedgerEntry, PodRecord, ReturnTrip
 from app.models.user import User
 from app.services.escrow import record_escrow_event
+from app.services.uploads import sign_upload_url
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
 
@@ -67,6 +69,7 @@ async def payment_webhook(
     request: Request,
     x_backhaulx_signature: str | None = Header(default=None),
     x_razorpay_signature: str | None = Header(default=None),
+    x_webhook_timestamp: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Idempotent sandbox payment/payout webhook verifying HMAC-SHA256 signature."""
@@ -75,6 +78,14 @@ async def payment_webhook(
     provided_sig = x_backhaulx_signature or x_razorpay_signature
     if not provided_sig:
         raise AppError(401, "MISSING_WEBHOOK_SIGNATURE", "Missing payment webhook signature.")
+
+    if x_webhook_timestamp is not None:
+        try:
+            ts = int(x_webhook_timestamp.strip())
+        except ValueError as exc:
+            raise AppError(401, "INVALID_WEBHOOK_TIMESTAMP", "Invalid webhook timestamp.") from exc
+        if abs(int(time.time()) - ts) > 300:
+            raise AppError(401, "STALE_WEBHOOK_TIMESTAMP", "Webhook timestamp is outside the 5-minute replay window.")
 
     expected_sig = hmac.new(
         settings.payment_webhook_secret.encode("utf-8"),
@@ -89,6 +100,37 @@ async def payment_webhook(
     except Exception as exc:
         raise AppError(422, "VALIDATION_ERROR", f"Invalid webhook payload: {exc}") from exc
 
+    consignment: Consignment | None = None
+    if payload.consignment_id is not None:
+        cons_res = await db.execute(
+            select(Consignment).where(Consignment.id == payload.consignment_id)
+        )
+        consignment = cons_res.scalar_one_or_none()
+        if consignment is not None:
+            expected_by_event = {
+                EscrowEventType.SHIPPER_ESCROW_LOCK: consignment.offered_rate,
+                EscrowEventType.REFUND: consignment.offered_rate,
+                EscrowEventType.DRIVER_ADVANCE_60: round(consignment.offered_rate * 0.60, 2),
+                EscrowEventType.DRIVER_SETTLEMENT_40: round(consignment.offered_rate * 0.40, 2),
+            }
+            expected_amt = expected_by_event.get(payload.event_type)
+            if expected_amt is not None and abs(payload.amount_inr - expected_amt) > 1.0:
+                raise AppError(
+                    422,
+                    "INVALID_WEBHOOK_AMOUNT",
+                    f"Webhook amount {payload.amount_inr} does not match expected {expected_amt}.",
+                )
+            if (
+                payload.trip_id is not None
+                and consignment.assigned_trip_id is not None
+                and payload.trip_id != consignment.assigned_trip_id
+            ):
+                raise AppError(
+                    422,
+                    "INVALID_WEBHOOK_TRIP",
+                    "Webhook trip_id does not match consignment assignment.",
+                )
+
     entry, created = await record_escrow_event(
         db,
         event_type=payload.event_type,
@@ -99,16 +141,11 @@ async def payment_webhook(
         idempotency_key=payload.idempotency_key,
         gateway_ref=payload.gateway_ref,
     )
-    if created and payload.consignment_id is not None:
-        cons_res = await db.execute(
-            select(Consignment).where(Consignment.id == payload.consignment_id)
-        )
-        consignment = cons_res.scalar_one_or_none()
-        if consignment is not None:
-            if payload.event_type == EscrowEventType.DRIVER_ADVANCE_60:
-                consignment.settlement_status = SettlementStatus.ADVANCE_PAID
-            elif payload.event_type == EscrowEventType.DRIVER_SETTLEMENT_40:
-                consignment.settlement_status = SettlementStatus.SETTLED
+    if created and consignment is not None:
+        if payload.event_type == EscrowEventType.DRIVER_ADVANCE_60:
+            consignment.settlement_status = SettlementStatus.ADVANCE_PAID
+        elif payload.event_type == EscrowEventType.DRIVER_SETTLEMENT_40:
+            consignment.settlement_status = SettlementStatus.SETTLED
     await db.commit()
 
     return {
@@ -147,8 +184,9 @@ async def get_consignment_invoice(
     )
     pod = pod_res.scalar_one_or_none()
 
+    gst_rate_pct = float(get_settings().gst_rate_pct)
     total_inr = round(consignment.offered_rate, 2)
-    base_taxable_inr = round(total_inr / 1.18, 2)
+    base_taxable_inr = round(total_inr / (1.0 + gst_rate_pct / 100.0), 2)
     gst_amount_inr = round(total_inr - base_taxable_inr, 2)
     cgst_inr = round(gst_amount_inr / 2.0, 2)
     sgst_inr = round(gst_amount_inr - cgst_inr, 2)
@@ -156,7 +194,9 @@ async def get_consignment_invoice(
     return {
         "invoice_number": f"BHX-INV-{consignment.id:06d}",
         "sac_code": "996511",
+        "gst_rate_pct": gst_rate_pct,
         "consignment_id": consignment.id,
+        "tracking_code": consignment.tracking_code,
         "title": consignment.title,
         "status": consignment.status.value,
         "settlement_status": consignment.settlement_status.value,
@@ -170,7 +210,7 @@ async def get_consignment_invoice(
         "sgst_9_pct_inr": sgst_inr,
         "total_invoice_inr": total_inr,
         "trip_id": consignment.assigned_trip_id,
-        "pod_photo_url": pod.pod_photo_url if pod else None,
+        "pod_photo_url": sign_upload_url(pod.pod_photo_url) if pod else None,
         "delivered_at": pod.delivered_at.isoformat() if (pod and pod.delivered_at) else None,
         "issued_at": consignment.created_at.isoformat(),
     }

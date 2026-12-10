@@ -4,22 +4,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Truck } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
-import { clearAuthSession, getAccessToken, getStoredUser, type AuthUser } from "@/lib/api";
+import { getStoredUser, type AuthUser } from "@/lib/api";
+import { adminFetch, adminLogout } from "../adminApi";
 import type { AdminConsignmentItem, AdminTripFeature } from "../AdminMap";
 import { ADMIN_PAGES, AdminSidebar, NAV } from "../AdminSidebar";
 import { TripsPanel, type TripDriver } from "../TripsPanel";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-async function adminGet<T>(path: string): Promise<T> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(payload?.message || `Request failed (${res.status})`);
-  return payload as T;
-}
 
 export default function AdminTripsPage() {
   return (
@@ -40,8 +29,8 @@ function TripsView() {
     if (id === "trips") return;
     router.push(id in ADMIN_PAGES ? ADMIN_PAGES[id] : `/admin#${id}`);
   };
-  const logout = () => {
-    clearAuthSession();
+  const logout = async () => {
+    await adminLogout();
     router.push("/login");
   };
   const [trips, setTrips] = useState<AdminTripFeature[]>([]);
@@ -54,8 +43,8 @@ function TripsView() {
     if (!quiet) setLoading(true);
     try {
       const [ct, drv] = await Promise.all([
-        adminGet<{ trips: AdminTripFeature[]; consignments: AdminConsignmentItem[] }>("/api/v1/admin/control-tower"),
-        adminGet<TripDriver[]>("/api/v1/admin/drivers"),
+        adminFetch<{ trips: AdminTripFeature[]; consignments: AdminConsignmentItem[] }>("/api/v1/admin/control-tower"),
+        adminFetch<TripDriver[]>("/api/v1/admin/drivers"),
       ]);
       setTrips(ct.trips);
       setLoads(ct.consignments);
