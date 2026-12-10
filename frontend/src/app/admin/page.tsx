@@ -1,29 +1,23 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { FormEvent, memo, useCallback, useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  CheckCircle2,
-  ExternalLink,
-  IdCard,
   IndianRupee,
-  LayoutDashboard,
   LogOut,
-  Map as MapIcon,
-  Package,
   RefreshCw,
   RotateCcw,
   Truck,
+  Maximize2,
+  Minimize2,
   Unlock,
-  UserCog,
-  UserPlus,
-  XCircle,
 } from "lucide-react";
 import { RoleGate } from "@/components/auth/RoleGate";
 import { clearAuthSession, getAccessToken, getStoredUser, type AuthUser } from "@/lib/api";
 import type { AdminConsignmentItem, AdminTripFeature } from "./AdminMap";
+import { ADMIN_PAGES, AdminSidebar, NAV } from "./AdminSidebar";
+import type { DriverQueueItem } from "./DriverKycPanel";
 
 const AdminMap = dynamic(() => import("./AdminMap"), {
   ssr: false,
@@ -34,27 +28,15 @@ const AdminMap = dynamic(() => import("./AdminMap"), {
   ),
 });
 
-type MapPanelProps = { trips: AdminTripFeature[]; consignments: AdminConsignmentItem[] };
+type MapPanelProps = { trips: AdminTripFeature[]; consignments: AdminConsignmentItem[]; drivers: DriverQueueItem[] };
 const NO_TRIPS: AdminTripFeature[] = [];
 const NO_LOADS: AdminConsignmentItem[] = [];
-const MapPanel = memo(function MapPanel({ trips, consignments }: MapPanelProps) {
-  return <AdminMap trips={trips} consignments={consignments} />;
+const MapPanel = memo(function MapPanel({ trips, consignments, drivers }: MapPanelProps) {
+  return <AdminMap trips={trips} consignments={consignments} drivers={drivers} />;
 });
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-interface DriverQueueItem {
-  driver_id: number;
-  name: string;
-  phone: string;
-  email: string;
-  kyc_status: "PENDING" | "VERIFIED" | "REJECTED";
-  license_no: string | null;
-  vehicle_reg: string | null;
-  vehicle_model: string | null;
-  capacity_kg: number | null;
-  doc_url: string | null;
-}
 
 interface ControlTowerData {
   metrics: {
@@ -85,10 +67,6 @@ async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-function resolveDocHref(docUrl: string): string {
-  if (docUrl.startsWith("http://") || docUrl.startsWith("https://")) return docUrl;
-  return `${API_BASE}${docUrl.startsWith("/") ? "" : "/"}${docUrl}`;
-}
 
 export default function AdminControlTowerPage() {
   return (
@@ -98,26 +76,14 @@ export default function AdminControlTowerPage() {
   );
 }
 
-const ACTIVE_TRIP = new Set(["MATCHED", "ASSIGNED", "IN_PROGRESS"]);
-
-const NAV = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "live-map", label: "Live Map", icon: MapIcon },
-  { id: "trips", label: "Trips", icon: Truck },
-  { id: "driver-kyc", label: "Driver KYC", icon: IdCard },
-  { id: "consignments", label: "Consignments", icon: Package },
-  { id: "staff", label: "Staff Accounts", icon: UserCog },
-] as const;
 
 function AdminControlTowerContent() {
   const router = useRouter();
   const [me, setMe] = useState<AuthUser | null>(null);
   const [activeNav, setActiveNav] = useState<string>("overview");
-  const reduce = useReducedMotion();
-  const fade = reduce ? { duration: 0 } : { duration: 0.18, ease: [0.22, 1, 0.36, 1] as const };
   const [data, setData] = useState<ControlTowerData | null>(null);
+  const [mapFull, setMapFull] = useState(false);
   const [drivers, setDrivers] = useState<DriverQueueItem[]>([]);
-  const [kycFilter, setKycFilter] = useState<"ALL" | "PENDING" | "VERIFIED" | "REJECTED">("ALL");
   const [loadFilter, setLoadFilter] = useState<string>("ALL");
   const [reassignTargets, setReassignTargets] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
@@ -125,12 +91,6 @@ function AdminControlTowerContent() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Staff provisioning form
-  const [staffName, setStaffName] = useState("");
-  const [staffPhone, setStaffPhone] = useState("");
-  const [staffEmail, setStaffEmail] = useState("");
-  const [staffPassword, setStaffPassword] = useState("");
-  const [staffRole, setStaffRole] = useState<"HUB_STAFF" | "ADMIN" | "CUSTOMER">("HUB_STAFF");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -178,7 +138,18 @@ function AdminControlTowerContent() {
     return () => io.disconnect();
   }, [data]);
 
+  useEffect(() => {
+    if (!mapFull) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMapFull(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mapFull]);
+
   const goTo = (id: string) => {
+    if (id in ADMIN_PAGES) {
+      router.push(ADMIN_PAGES[id]);
+      return;
+    }
     setActiveNav(id);
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -189,11 +160,6 @@ function AdminControlTowerContent() {
   };
 
   const pendingKyc = drivers.filter((d) => d.kyc_status === "PENDING").length;
-
-  const filteredDrivers = useMemo(() => {
-    if (kycFilter === "ALL") return drivers;
-    return drivers.filter((d) => d.kyc_status === kycFilter);
-  }, [drivers, kycFilter]);
 
   const filteredConsignments = useMemo(() => {
     const list = data?.consignments ?? [];
@@ -208,27 +174,6 @@ function AdminControlTowerContent() {
       ),
     [data]
   );
-
-  const handleKycDecision = async (driverId: number, status: "VERIFIED" | "REJECTED") => {
-    setError(null);
-    setNotice(null);
-    const previous = drivers;
-    // Optimistic: flip the row now so the UI answers instantly; roll back if the API refuses.
-    setDrivers((prev) => prev.map((d) => (d.driver_id === driverId ? { ...d, kyc_status: status } : d)));
-    setBusyKey(`kyc-${driverId}`);
-    try {
-      await adminFetch(`/api/v1/admin/drivers/${driverId}/kyc`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
-      setNotice(`Driver #${driverId} KYC updated to ${status}.`);
-    } catch (err) {
-      setDrivers(previous);
-      setError(err instanceof Error ? err.message : "Could not update KYC status.");
-    } finally {
-      setBusyKey(null);
-    }
-  };
 
   const handleReassignConsignment = async (consignmentId: number, tripIdStr: string) => {
     setError(null);
@@ -273,89 +218,9 @@ function AdminControlTowerContent() {
     }
   };
 
-  const handleCreateStaff = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    setBusyKey("staff-create");
-    try {
-      const created = await adminFetch<{ id: number; email: string; role: string }>(
-        "/api/v1/admin/users",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            name: staffName.trim(),
-            phone: staffPhone.trim(),
-            email: staffEmail.trim(),
-            password: staffPassword,
-            role: staffRole,
-          }),
-        }
-      );
-      setNotice(`Created ${created.role} account #${created.id} (${created.email}).`);
-      setStaffName("");
-      setStaffPhone("");
-      setStaffEmail("");
-      setStaffPassword("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create user.");
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
   return (
       <div className="min-h-screen bg-[#FAFAF7] text-[#111111]">
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col bg-[#111111] text-white lg:flex">
-          <div className="flex items-center gap-2.5 px-5 py-5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-[5px] bg-[#F5C400]">
-              <Truck className="h-4.5 w-4.5 text-[#111111]" />
-            </span>
-            <span className="font-display text-lg font-bold tracking-tight">
-              BackHaul<span className="ml-0.5 rounded-[3px] bg-[#F5C400] px-1 text-[#111111]">X</span>
-            </span>
-          </div>
-          <nav className="mt-2 flex-1 space-y-1 px-3" aria-label="Admin sections">
-            {NAV.map((n) => {
-              const Icon = n.icon;
-              const on = activeNav === n.id;
-              return (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => goTo(n.id)}
-                  className={`relative flex w-full items-center gap-3 rounded-[5px] px-3 py-2.5 text-left text-sm font-semibold cursor-pointer ${
-                    on ? "bg-[#1E1E1E] text-[#F5C400]" : "text-neutral-300 hover:bg-[#1A1A1A] hover:text-white"
-                  }`}
-                >
-                  {on && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-[2px] bg-[#F5C400]" />}
-                  <Icon className="h-4 w-4" />
-                  <span className="flex-1">{n.label}</span>
-                  {n.id === "driver-kyc" && pendingKyc > 0 && (
-                    <span className="rounded-[5px] bg-[#F5C400] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
-                      {pendingKyc}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-          <div className="border-t border-white/10 p-3">
-            <div className="rounded-[5px] bg-[#1A1A1A] p-3">
-              <p className="truncate text-sm font-semibold">{me?.name ?? "Admin"}</p>
-              <span className="mt-1 inline-block rounded-[5px] bg-[#F5C400] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
-                {me?.role ?? "ADMIN"}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-2 flex w-full items-center gap-2 rounded-[5px] px-3 py-2 text-sm font-semibold text-neutral-300 hover:bg-[#1A1A1A] hover:text-white cursor-pointer"
-            >
-              <LogOut className="h-4 w-4" /> Logout
-            </button>
-          </div>
-        </aside>
+        <AdminSidebar active={activeNav} onNavigate={goTo} pendingKyc={pendingKyc} me={me} onLogout={handleLogout} />
 
         <div className="lg:pl-60">
           <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-[#FAFAF7]/95">
@@ -456,218 +321,35 @@ function AdminControlTowerContent() {
             </div>
           )}
 
-          <section id="live-map" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-4 ">
+          <section
+            id="live-map"
+            className={
+              mapFull
+                ? "fixed inset-0 z-[60] flex flex-col bg-white p-3"
+                : "scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-4 "
+            }
+          >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold">15 km PostGIS Corridor Buffers &amp; Live Trucks</h2>
-              <span className="text-xs text-neutral-500">
-                GeoJSON LineStrings + Buffer Polygons
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="hidden text-xs text-neutral-500 sm:inline">Hover a truck for trip details</span>
+                <button
+                  type="button"
+                  onClick={() => setMapFull((v) => !v)}
+                  aria-pressed={mapFull}
+                  className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#111111] px-3 py-1.5 text-xs font-bold text-[#F5C400] hover:opacity-90 cursor-pointer"
+                >
+                  {mapFull ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                  {mapFull ? "Exit full screen" : "Full screen"}
+                </button>
+              </div>
             </div>
-            <div className="h-[380px] w-full overflow-hidden rounded-[5px] border border-[#E2E8F0]">
-              <MapPanel trips={data?.trips ?? NO_TRIPS} consignments={data?.consignments ?? NO_LOADS} />
+            <div className={`w-full overflow-hidden rounded-[5px] border border-[#E2E8F0] ${mapFull ? "min-h-0 flex-1" : "h-[380px]"}`}>
+              <MapPanel trips={data?.trips ?? NO_TRIPS} consignments={data?.consignments ?? NO_LOADS} drivers={drivers} />
             </div>
           </section>
 
-          <section id="trips" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-bold">Trips</h2>
-              <span className="rounded-[5px] bg-[#FFF6CC] px-2.5 py-1 text-xs font-bold text-[#111111]">
-                {activeTrips.length} active now
-              </span>
-            </div>
-            {!data || data.trips.length === 0 ? (
-              <p className="mt-4 text-sm text-neutral-500">No trips yet.</p>
-            ) : (
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-sm">
-                  <thead className="text-xs uppercase text-neutral-500">
-                    <tr>
-                      <th className="py-2 pr-3">Trip</th>
-                      <th className="py-2 pr-3">Route</th>
-                      <th className="py-2 pr-3">Status</th>
-                      <th className="py-2 pr-3">Driver</th>
-                      <th className="py-2 pr-3">Loads</th>
-                      <th className="py-2 pr-3">ETA</th>
-                      <th className="py-2 text-right">Net profit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...activeTrips, ...data.trips.filter((t) => !ACTIVE_TRIP.has(t.status))].map((t) => (
-                      <tr key={t.trip_id} className="border-t border-[#E2E8F0]">
-                        <td className="py-2 pr-3 font-mono font-bold">#{t.trip_id}</td>
-                        <td className="py-2 pr-3">{t.origin_name} → {t.dest_name}</td>
-                        <td className="py-2 pr-3">
-                          <span className={`rounded-[5px] px-2 py-0.5 text-xs font-bold ${ACTIVE_TRIP.has(t.status) ? "bg-emerald-100 text-emerald-800" : "bg-neutral-100 text-neutral-600"}`}>
-                            {t.status.replace("_", " ")}
-                          </span>
-                        </td>
-                        <td className="py-2 pr-3">#{t.driver_id}</td>
-                        <td className="py-2 pr-3 tabular-nums">{data.consignments.filter((c) => c.assigned_trip_id === t.trip_id).length}</td>
-                        <td className="py-2 pr-3 tabular-nums">{t.eta_minutes != null ? `${t.eta_minutes} min` : "—"}</td>
-                        <td className="py-2 text-right tabular-nums">₹{t.net_profit_inr.toLocaleString("en-IN")}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section id="driver-kyc" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold">Driver KYC Approval Queue</h2>
-                <div className="flex gap-1 rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] p-1">
-                  {(["ALL", "PENDING", "VERIFIED", "REJECTED"] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setKycFilter(tab)}
-                      className={`relative rounded-[5px] px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors duration-150 ${
-                        kycFilter === tab ? "text-[#F5C400]" : "text-neutral-600 hover:text-[#111111]"
-                      }`}
-                    >
-                      {kycFilter === tab && (
-                        <motion.span
-                          layoutId="kyc-tab-pill"
-                          className="absolute inset-0 rounded-[5px] bg-[#111111]"
-                          transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 36 }}
-                        />
-                      )}
-                      <span className="relative">{tab}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-4 space-y-3">
-                {loading && drivers.length === 0 ? (
-                  <p className="text-sm text-neutral-500">Loading driver profiles...</p>
-                ) : (
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    {filteredDrivers.length === 0 ? (
-                      <motion.p
-                        key="empty"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={fade}
-                        className="text-sm text-neutral-500"
-                      >
-                        No drivers match this filter.
-                      </motion.p>
-                    ) : (
-                      filteredDrivers.map((d) => (
-                        <motion.div
-                          key={d.driver_id}
-                          layout={reduce ? false : "position"}
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          transition={fade}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-[5px] border border-[#E2E8F0] p-3.5"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="font-bold">
-                              {d.name}{" "}
-                              <span
-                                className={`ml-2 rounded-[5px] px-2 py-0.5 text-[11px] font-bold transition-colors duration-200 ${
-                                  d.kyc_status === "VERIFIED"
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : d.kyc_status === "REJECTED"
-                                      ? "bg-rose-100 text-rose-800"
-                                      : "bg-neutral-100"
-                                }`}
-                              >
-                                {d.kyc_status}
-                              </span>
-                            </p>
-                            <p className="text-xs text-neutral-600">
-                              {d.vehicle_reg ?? "No vehicle"} • DL: {d.license_no ?? "Not submitted"} •{" "}
-                              {d.capacity_kg ? `${d.capacity_kg} kg` : "—"}
-                            </p>
-                            {d.doc_url && (
-                              <a
-                                href={resolveDocHref(d.doc_url)}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 underline"
-                              >
-                                View KYC document <ExternalLink className="h-3 w-3" />
-                              </a>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <AnimatePresence mode="wait" initial={false}>
-                              {d.kyc_status === "VERIFIED" ? (
-                                <motion.span
-                                  key="verified"
-                                  initial={{ opacity: 0, scale: 0.85 }}
-                                  animate={{ opacity: 1, scale: 1 }}
-                                  exit={{ opacity: 0, scale: 0.9 }}
-                                  transition={fade}
-                                  className="inline-flex items-center gap-1 rounded-[5px] border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  Verified
-                                </motion.span>
-                              ) : (
-                                <motion.button
-                                  key="verify"
-                                  type="button"
-                                  initial={{ opacity: 0, scale: 0.9 }}
-                                  animate={{ opacity: 1, scale: 1 }}
-                                  exit={{ opacity: 0, scale: 0.9 }}
-                                  transition={fade}
-                                  whileTap={reduce ? undefined : { scale: 0.96 }}
-                                  disabled={busyKey === `kyc-${d.driver_id}`}
-                                  onClick={() => void handleKycDecision(d.driver_id, "VERIFIED")}
-                                  className="inline-flex items-center gap-1 rounded-[5px] bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  Verify
-                                </motion.button>
-                              )}
-                            </AnimatePresence>
-                            <AnimatePresence mode="wait" initial={false}>
-                              {d.kyc_status === "REJECTED" ? (
-                                <motion.span
-                                  key="rejected"
-                                  initial={{ opacity: 0, scale: 0.85 }}
-                                  animate={{ opacity: 1, scale: 1 }}
-                                  exit={{ opacity: 0, scale: 0.9 }}
-                                  transition={fade}
-                                  className="inline-flex items-center gap-1 rounded-[5px] border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
-                                >
-                                  <XCircle className="h-3.5 w-3.5" />
-                                  Rejected
-                                </motion.span>
-                              ) : (
-                                <motion.button
-                                  key="reject"
-                                  type="button"
-                                  initial={{ opacity: 0, scale: 0.9 }}
-                                  animate={{ opacity: 1, scale: 1 }}
-                                  exit={{ opacity: 0, scale: 0.9 }}
-                                  transition={fade}
-                                  whileTap={reduce ? undefined : { scale: 0.96 }}
-                                  disabled={busyKey === `kyc-${d.driver_id}`}
-                                  onClick={() => void handleKycDecision(d.driver_id, "REJECTED")}
-                                  className="inline-flex items-center gap-1 rounded-[5px] border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
-                                >
-                                  <XCircle className="h-3.5 w-3.5" />
-                                  Reject
-                                </motion.button>
-                              )}
-                            </AnimatePresence>
-                          </div>
-                        </motion.div>
-                      ))
-                    )}
-                  </AnimatePresence>
-                )}
-              </div>
-            </section>
-
+          <div className="grid gap-6">
             <section id="consignments" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold">Consignment Monitoring &amp; Overrides</h2>
@@ -760,69 +442,6 @@ function AdminControlTowerContent() {
             </section>
           </div>
 
-          <section id="staff" className="scroll-mt-32 rounded-[5px] border border-[#E2E8F0] bg-white p-5 ">
-            <h2 className="flex items-center gap-2 text-lg font-bold">
-              <UserPlus className="h-5 w-5 text-[#F5C400]" />
-              Provision Staff &amp; Internal Accounts
-            </h2>
-            <p className="mt-1 text-xs text-neutral-500">
-              Create HUB_STAFF, ADMIN, or CUSTOMER accounts (blocked from public /register).
-            </p>
-            <form onSubmit={handleCreateStaff} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-              <input
-                type="text"
-                required
-                value={staffName}
-                onChange={(e) => setStaffName(e.target.value)}
-                placeholder="Full name"
-                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                required
-                value={staffPhone}
-                onChange={(e) => setStaffPhone(e.target.value)}
-                placeholder="Phone (+91 ...)"
-                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
-              />
-              <input
-                type="email"
-                required
-                value={staffEmail}
-                onChange={(e) => setStaffEmail(e.target.value)}
-                placeholder="Email"
-                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
-              />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={staffPassword}
-                onChange={(e) => setStaffPassword(e.target.value)}
-                placeholder="Password (min 6)"
-                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm"
-              />
-              <select
-                aria-label="Account role"
-                value={staffRole}
-                onChange={(e) =>
-                  setStaffRole(e.target.value as "HUB_STAFF" | "ADMIN" | "CUSTOMER")
-                }
-                className="rounded-[5px] border border-[#E2E8F0] bg-[#FAFAF7] px-3 py-2 text-sm font-semibold"
-              >
-                <option value="HUB_STAFF">HUB_STAFF</option>
-                <option value="ADMIN">ADMIN</option>
-                <option value="CUSTOMER">CUSTOMER</option>
-              </select>
-              <button
-                type="submit"
-                disabled={busyKey === "staff-create"}
-                className="rounded-[5px] bg-[#111111] px-4 py-2 text-sm font-bold text-[#F5C400] hover:opacity-90 cursor-pointer disabled:opacity-50"
-              >
-                {busyKey === "staff-create" ? "Creating..." : "Create account"}
-              </button>
-            </form>
-          </section>
         </main>
         </div>
       </div>
