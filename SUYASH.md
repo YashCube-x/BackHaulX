@@ -13,6 +13,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: EXPIRED Consignment Lifecycle & Expiration Sweep (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `EXPIRED` to `ConsignmentStatus` and `POST /api/v1/admin/consignments/expire-stale`); updated all 3 logs.
+- Contract Impact: Additive enum (`EXPIRED`) and admin sweep endpoint; matches `StatusBadge.tsx` in PR #86.
+- Action needed: None (already wired on frontend in PR #86).
+
 ### [2026-12-10] — QA bugs #70/#71/#78/#79/#80/#81 + EXPIRED status
 - What Changed: components/QuoteCalculator.tsx (stack rate cards <420px, shrink-0 icon, wrap pill) #70; app/(site)/track/[id]/page.tsx (no nested main) #71; app/(site)/login/page.tsx (no "Create account" on ?as=staff) #78; components/Navbar.tsx (signed-out header on /login + /register again, mobile menu keeps site links when signed in) #79; components/ShipperPortalClient.tsx (aria-label/htmlFor on hubs + window inputs, clipboard failure message) #80; components/truck/TruckLoadView.tsx (mount 3D scene only near viewport) + TruckLoad3D.tsx (drop upstream THREE.Clock deprecation warning from @react-three/fiber) #81; lib/api.ts + components/StatusBadge.tsx (EXPIRED status, ahead of backend PR #62)
 - Contract Impact: None (EXPIRED enum is added in advance of Suryansh's contract update)

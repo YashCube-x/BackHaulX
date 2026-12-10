@@ -26,7 +26,8 @@
     "IN_TRANSIT",
     "DELIVERED",
     "SETTLED",
-    "CANCELLED"
+    "CANCELLED",
+    "EXPIRED"
   ],
   "KycStatus": ["PENDING", "VERIFIED", "REJECTED"],
   "CargoCategory": ["GENERAL", "FOOD", "PERISHABLE", "HAZARDOUS", "FRAGILE", "HEAVY_INDUSTRIAL"],
@@ -85,6 +86,7 @@
 | `GET` | `/api/v1/admin/disputes` | Admin dispute queue with signed e-PoD & evidence | Res: `[{id, consignment_id, tracking_code, reason, description, evidence_url, pod_photo_url, status, ...}]` |
 | `PATCH` | `/api/v1/admin/disputes/{id}` | Admin resolves dispute (`RESOLVED_REFUND` / `RESOLVED_RELEASE`) | Req: `{status, resolution_notes}` ➔ Res: `{id, status, settlement_status, resolution_notes}` |
 | `POST` | `/api/v1/admin/consignments/{id}/geofence-override` | Admin issues 6-char geofence override code | Res: `{consignment_id, override_code}` |
+| `POST` | `/api/v1/admin/consignments/expire-stale` | Admin triggers idempotent sweep of overdue unassigned consignments (`EXPIRED` + escrow `REFUND`) | Res: `{expired_count, expired_ids}` |
 | `GET` | `/api/v1/admin/audit-logs` | Admin immutable audit trail | Res: `[{id, actor_user_id, actor_name, actor_role, action, target_type, target_id, details, created_at}]` |
 
 ---

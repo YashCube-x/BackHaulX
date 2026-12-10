@@ -17,6 +17,11 @@
 
 ## Change Log (Newest First)
 
+### [2026-12-10] — Contract PR Update: EXPIRED Consignment Lifecycle & Expiration Sweep (by Suryansh)
+- What Changed: `API_CONTRACTS.md` (added `EXPIRED` to `ConsignmentStatus` and `POST /api/v1/admin/consignments/expire-stale`); updated all 3 logs.
+- Contract Impact: Additive enum (`EXPIRED`) and admin sweep endpoint.
+- Action needed: Monika: cover `EXPIRED` lifecycle sweep and terminal status guards in E2E after PR #62 merges.
+
 ### [2026-12-10] — CI: GitHub Actions PR & Main Checks (Refs #53)
 - What Changed: `.github/workflows/ci.yml`, `MONIKA.md` — added CI workflow triggered on `pull_request` and `push` to `main` with three required status checks: `backend-tests` (Python 3.11, isolated SQLite `pytest -v`), `frontend-checks` (Node 22, `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run build`), and `mobile-typecheck` (Node 22, `npm run typecheck`).
 - Contract Impact: None
